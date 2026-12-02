@@ -433,23 +433,31 @@ import RoneoPDF
         }
     }
 
+    /// Re-reads the file for a change on disk; a file that can't be read leaves the last content.
     private func revertToFile() {
-        guard let url = fileURL, let fileType, let controller else { return }
+        guard let url = fileURL, let fileType else { return }
         let previous = (pdf, data, reload)
         do {
             try revert(toContentsOf: url, ofType: fileType)
         } catch {
             Self.log.error("reload failed, keeping last content: \(error.localizedDescription, privacy: .public)")
             (pdf, data, reload) = previous
-            return
         }
-        guard let pdf else { return }
+    }
+
+    /// Every revert (a change on disk, Revert To ▸ Last Saved, a restored version, NSDocument's own
+    /// changed-file alert) shows the content read, at the page and zoom the window had, or asks
+    /// for the password when the file read is locked.
+    override func revert(toContentsOf url: URL, ofType typeName: String) throws {
+        let view = pdf?.isLocked == false ? controller?.viewState : nil
+        try super.revert(toContentsOf: url, ofType: typeName)
+        guard let pdf, let controller, didPresent else { return }
         if pdf.isLocked {
             // The password changed with the file.
             password = nil
             askForPassword(wrong: false)
         } else if !passwordSheetIsUp {
-            controller.display(pdf, restoring: reload.takePreReloadView())
+            controller.display(pdf, restoring: reload.takePreReloadView() ?? view)
         }
     }
 

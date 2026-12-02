@@ -145,7 +145,11 @@ final class PageSidebar: NSView, NSCollectionViewDataSource, NSCollectionViewDel
     }
 
     @objc private func pageChanged(_ note: Notification) { followCurrentPage() }
-    @objc private func documentChanged(_ note: Notification) { reload() }
+    /// A new document (opened, reloaded or reverted) starts with only the page in view selected.
+    @objc private func documentChanged(_ note: Notification) {
+        collection.selectionIndexPaths = []
+        reload()
+    }
 
     // MARK: Data source
 
