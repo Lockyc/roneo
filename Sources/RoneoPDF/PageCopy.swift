@@ -28,7 +28,8 @@ public enum PageCopy {
     /// Rearranges `doc`'s own page objects so the page now at `newIndex` is the one that was at
     /// `order[newIndex]`. The page objects are moved, not copied, so annotations and any view
     /// holding them survive. `order` must be a permutation of `0..<doc.pageCount`; anything else
-    /// leaves the document untouched.
+    /// leaves the document untouched. The document never holds fewer than `order.count` pages, and
+    /// every page keeps its `document` (a page without one draws blank in a `PDFView`).
     public static func reorder(_ doc: PDFDocument, to order: [Int]) {
         guard order.count == doc.pageCount, Set(order) == Set(0..<doc.pageCount) else { return }
         var current = (0..<doc.pageCount).compactMap { doc.page(at: $0) }
@@ -37,7 +38,11 @@ public enum PageCopy {
         for index in 0..<target.count {
             guard let from = current[index...].firstIndex(where: { $0 === target[index] }) else { return }
             if from != index {
-                // Insert before removing, so the document never holds fewer than `order.count` pages.
+                // Removing a page clears its `document`, so the page is removed before it is
+                // inserted again; a blank stand-in holds the count while it is out.
+                let standIn = PDFPage()
+                doc.insert(standIn, at: from + 1)
+                doc.removePage(at: from)
                 doc.insert(target[index], at: index)
                 doc.removePage(at: from + 1)
                 current.insert(current.remove(at: from), at: index)

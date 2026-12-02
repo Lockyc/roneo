@@ -65,6 +65,14 @@ final class PageCopyTests: XCTestCase {
         XCTAssertTrue(doc.page(at: 2) === first)
     }
 
+    /// A page whose `document` is nil draws blank in a PDFView.
+    func testReorderedPagesStayInTheDocument() throws {
+        let doc = try makeDoc(5)
+        PageCopy.reorder(doc, to: [4, 0, 3, 1, 2])
+        XCTAssertEqual(widths(doc), [604, 600, 603, 601, 602])
+        for index in 0..<5 { XCTAssertTrue(doc.page(at: index)?.document === doc, "page \(index)") }
+    }
+
     func testReorderIgnoresNonPermutation() throws {
         let doc = try makeDoc(3)
         for bad in [[0, 1], [0, 0, 1], [0, 1, 3], [2, 1, 0, 0]] {
