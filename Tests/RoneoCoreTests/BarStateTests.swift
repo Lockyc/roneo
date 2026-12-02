@@ -13,6 +13,10 @@ final class BarStateTests: XCTestCase {
         .success(.init(names: printers, descriptions: descriptions, first: "A", caps: caps))
     }
 
+    func testPagesNotWrittenStatus() {
+        XCTAssertEqual(BarState.pagesNotWritten, "Didn't print: couldn't write out the pages shown")
+    }
+
     /// A failed options read for a newly chosen printer leaves the bar, and Print, on the printer
     /// it was showing, and says so in the status.
     func testUnreadableOptionsKeepTheBarOnItsPrinter() {

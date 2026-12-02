@@ -58,6 +58,8 @@ public struct BarState: Sendable {
     public static let noPDF = "No PDF open"
     public static let locked = "Unlock the PDF to print"
     public static let sendingReason = "Sending…"
+    /// The status when Print can't get the bytes of the pages the window shows.
+    public static let pagesNotWritten = JobState.failed("couldn't write out the pages shown").text
 
     /// Queue names; nil while the list is loading.
     public private(set) var printers: [String]?

@@ -201,12 +201,17 @@ final class PrintController: NSObject, NSTextFieldDelegate {
 
     @objc private func printClicked(_ sender: Any?) { printFromBar() }
 
-    /// Sends the job with exactly the bar's settings, then follows it in CUPS. A held key's
+    /// Sends the job with exactly the bar's settings, then follows it in CUPS; when the pages shown
+    /// can't be written out, the status says so and nothing is sent. A held key's
     /// repeats (Space on a focused Print button) are ignored, so holding it sends one job.
     func printFromBar() {
         if let event = NSApp.currentEvent, event.type == .keyDown, event.isARepeat { return }
-        guard blockReason == nil, let settings, let pdf, let data = document?.printData,
-              let windowController else { return }
+        guard blockReason == nil, let settings, let pdf, let windowController else { return }
+        guard let data = document?.printData else {
+            jobGeneration += 1
+            show(BarState.pagesNotWritten)
+            return
+        }
         let pageCount = pdf.pageCount
         let currentPage = windowController.currentPageIndex + 1
         let sent: JobState = settings.pages == .current
@@ -242,7 +247,7 @@ final class PrintController: NSObject, NSTextFieldDelegate {
                     // lp may have queued the job before it stopped answering.
                     self.show("No answer from \(error.command); check the printer's queue before printing again")
                 case .failure(let error):
-                    self.show("Didn't print: \(Self.describe(error))")
+                    self.show(JobState.failed(Self.describe(error)).text)
                 }
                 self.render()
             }
