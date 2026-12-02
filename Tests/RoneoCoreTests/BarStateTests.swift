@@ -49,6 +49,14 @@ final class BarStateTests: XCTestCase {
         XCTAssertEqual(state.blockReason(document: locked), BarState.locked)
     }
 
+    /// A document with pages but no file yet (a Duplicate) prints from memory.
+    func testUntitledDocumentWithPagesIsPrintable() {
+        var state = BarState()
+        state.printersLoaded(loaded(caps: brotherCapabilities))
+        let untitled = BarState.Document(pdf: document.pdf, fileExists: nil)
+        XCTAssertNil(state.blockReason(document: untitled))
+    }
+
     func testReasonsBeforeAnythingLoads() {
         var state = BarState()
         XCTAssertEqual(state.blockReason(document: nil), BarState.noPDF)

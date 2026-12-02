@@ -61,8 +61,12 @@ import RoneoPDF
 
     // MARK: Saving
 
+    /// The bytes `data(ofType:)` last produced, for `writeSafely` to keep once they are written.
+    private var lastWritten: Data?
+
     override func data(ofType typeName: String) throws -> Data {
         guard let data = pdf?.dataRepresentation() else { throw CocoaError(.fileWriteUnknown) }
+        lastWritten = data
         return data
     }
 
@@ -70,13 +74,29 @@ import RoneoPDF
     /// it causes on disk and Print sends the written bytes.
     override func writeSafely(to url: URL, ofType typeName: String,
                               for saveOperation: NSDocument.SaveOperationType) throws {
+        lastWritten = nil
         try super.writeSafely(to: url, ofType: typeName, for: saveOperation)
         guard url == fileURL else { return }
-        if let written = try? Data(contentsOf: url) {
-            data = written
+        if let lastWritten {
+            data = lastWritten
             editedSinceRead = false
         }
+        lastWritten = nil
         reload.didRead(FileStamp(of: url))
+    }
+
+    /// While the file has changed on disk and the gate is settling or the "changed on disk" sheet
+    /// is up, a periodic autosave is skipped, so NSDocument's own changed-file alert never
+    /// competes with the sheet; Keep My Changes saves explicitly. The autosave a close or quit
+    /// needs is not implicitly cancellable and always runs, so skipping it can't lose edits.
+    override func autosave(withImplicitCancellability autosavingIsImplicitlyCancellable: Bool,
+                           completionHandler: @escaping (Error?) -> Void) {
+        if autosavingIsImplicitlyCancellable, reloadSheetIsUp || reload.isWaiting {
+            completionHandler(nil)
+            return
+        }
+        super.autosave(withImplicitCancellability: autosavingIsImplicitlyCancellable,
+                       completionHandler: completionHandler)
     }
 
     /// A blank window has nothing to duplicate, rename, move or revert.

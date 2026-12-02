@@ -37,9 +37,11 @@ public struct BarState: Sendable {
             }
         }
 
-        public init(pdf: PDF?, fileExists: Bool) {
+        /// `fileExists` is nil for a document with no file yet (a Duplicate), whose pages are in
+        /// memory, so it counts as present.
+        public init(pdf: PDF?, fileExists: Bool?) {
             self.pdf = pdf
-            self.fileExists = fileExists
+            self.fileExists = fileExists ?? true
         }
     }
 
@@ -134,7 +136,7 @@ public struct BarState: Sendable {
     }
 
     /// Why Print is unavailable now, or nil when Print sends the job. `document` is nil when the
-    /// window has no file.
+    /// window has no PDF.
     public func blockReason(document: Document?) -> String? {
         guard let document else { return Self.noPDF }
         if let controlsBlocked { return controlsBlocked }

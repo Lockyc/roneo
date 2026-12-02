@@ -189,11 +189,11 @@ final class PrintController: NSObject, NSTextFieldDelegate {
 
     /// Why Print is unavailable now, or nil when Print sends the job.
     private var blockReason: String? {
-        state.blockReason(document: document?.fileURL.map { url in
+        state.blockReason(document: pdf.map { pdf in
             BarState.Document(
-                pdf: pdf.map { .init(pageCount: $0.pageCount, isLocked: $0.isLocked,
-                                     allowsPrinting: PDFFacts.allowsPrinting($0)) },
-                fileExists: FileManager.default.fileExists(atPath: url.path))
+                pdf: .init(pageCount: pdf.pageCount, isLocked: pdf.isLocked,
+                           allowsPrinting: PDFFacts.allowsPrinting(pdf)),
+                fileExists: document?.fileURL.map { FileManager.default.fileExists(atPath: $0.path) })
         })
     }
 
@@ -222,8 +222,9 @@ final class PrintController: NSObject, NSTextFieldDelegate {
         let submitter = PrintSubmitter(emptyHome: PrinterDirectory.emptyHome)
         queue.async { [weak self] in
             let result = Result { () throws -> String in
-                // The bytes of the pages the window shows, so pages, landscape and preflight match what is
-                // sent; PDFDocument isn't thread-safe, so the window's own is never touched here.
+                // The bytes of the pages the window shows, so pages, landscape and preflight
+                // match what is sent; PDFDocument isn't thread-safe, so the window's own is
+                // never touched here.
                 let file = try PrintableFile.write(data, password: password, scratch: Scratch.app.directory)
                 defer { try? FileManager.default.removeItem(at: file) }
                 return try submitter.submit(JobBuilder.lpArguments(
