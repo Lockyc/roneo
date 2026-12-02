@@ -55,7 +55,7 @@ final class PageDragItem: NSFilePromiseProvider, NSFilePromiseProviderDelegate {
     /// already there.
     func filePromiseProvider(_ provider: NSFilePromiseProvider, fileNameForType fileType: String) -> String {
         ExtractName.make(document: ExtractName.documentName(source?.displayName ?? "Untitled"),
-                         pages: payload.indexSet, taken: { _ in false })
+                         pages: payload.indexSet)
     }
 
     /// Writes the pages, in document order, to the file the receiver named.
