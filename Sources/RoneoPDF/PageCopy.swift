@@ -31,13 +31,17 @@ public enum PageCopy {
     /// leaves the document untouched.
     public static func reorder(_ doc: PDFDocument, to order: [Int]) {
         guard order.count == doc.pageCount, Set(order) == Set(0..<doc.pageCount) else { return }
-        let pages = order.compactMap { doc.page(at: $0) }
-        guard pages.count == order.count else { return }
-        for index in stride(from: doc.pageCount - 1, through: 0, by: -1) {
-            doc.removePage(at: index)
-        }
-        for (index, page) in pages.enumerated() {
-            doc.insert(page, at: index)
+        var current = (0..<doc.pageCount).compactMap { doc.page(at: $0) }
+        guard current.count == order.count else { return }
+        let target = order.map { current[$0] }
+        for index in 0..<target.count {
+            guard let from = current[index...].firstIndex(where: { $0 === target[index] }) else { return }
+            if from != index {
+                // Insert before removing, so the document never holds fewer than `order.count` pages.
+                doc.insert(target[index], at: index)
+                doc.removePage(at: from + 1)
+                current.insert(current.remove(at: from), at: index)
+            }
         }
     }
 
@@ -46,13 +50,16 @@ public enum PageCopy {
     public static func insert(
         _ source: PDFDocument, pages: IndexSet, into doc: PDFDocument, at gap: Int
     ) throws -> IndexSet {
-        let copies = try document(source, pages: pages)
         let start = min(max(gap, 0), doc.pageCount)
-        for index in 0..<copies.pageCount {
-            guard let page = copies.page(at: index) else { throw CocoaError(.fileWriteUnknown) }
-            doc.insert(page, at: start + index)
+        var count = 0
+        for index in pages where index >= 0 && index < source.pageCount {
+            guard let page = source.page(at: index)?.copy() as? PDFPage else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            doc.insert(page, at: start + count)
+            count += 1
         }
-        return IndexSet(integersIn: start..<(start + copies.pageCount))
+        return IndexSet(integersIn: start..<(start + count))
     }
 
     /// Removes `pages` from `doc` and returns them in ascending index order, so an undo can put

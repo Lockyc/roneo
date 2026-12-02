@@ -3,6 +3,21 @@ import PDFKit
 import XCTest
 @testable import RoneoPDF
 
+/// Records the fewest pages the document held while pages were removed or inserted.
+private final class WatchedDocument: PDFDocument {
+    var smallest = Int.max
+
+    override func removePage(at index: Int) {
+        super.removePage(at: index)
+        smallest = min(smallest, pageCount)
+    }
+
+    override func insert(_ page: PDFPage, at index: Int) {
+        super.insert(page, at: index)
+        smallest = min(smallest, pageCount)
+    }
+}
+
 final class PageCopyTests: XCTestCase {
     private var dir: URL!
 
@@ -50,7 +65,27 @@ final class PageCopyTests: XCTestCase {
         XCTAssertTrue(doc.page(at: 2) === first)
     }
 
-    func testInsertCopiesAtGap() throws {
+    func testReorderIgnoresNonPermutation() throws {
+        let doc = try makeDoc(3)
+        for bad in [[0, 1], [0, 0, 1], [0, 1, 3], [2, 1, 0, 0]] {
+            PageCopy.reorder(doc, to: bad)
+            XCTAssertEqual(widths(doc), [600, 601, 602])
+        }
+    }
+
+    func testReorderNeverShrinksTheDocument() throws {
+        let plain = try makeDoc(5)
+        let doc = WatchedDocument()
+        for index in 0..<5 { doc.insert(try XCTUnwrap(plain.page(at: index)), at: index) }
+        doc.smallest = doc.pageCount
+        let pages = try (0..<5).map { try XCTUnwrap(doc.page(at: $0)) }
+        PageCopy.reorder(doc, to: [4, 3, 2, 1, 0])
+        XCTAssertEqual(doc.smallest, 5)
+        XCTAssertEqual(doc.pageCount, 5)
+        for index in 0..<5 { XCTAssertTrue(doc.page(at: index) === pages[4 - index]) }
+    }
+
+    func testInsertCopiesAtGap()throws {
         let doc = try makeDoc(3)
         let source = try makeDoc(2)
         let added = try PageCopy.insert(source, pages: [0], into: doc, at: 1)
@@ -62,7 +97,11 @@ final class PageCopyTests: XCTestCase {
 
     func testRemoveReturnsPages() throws {
         let doc = try makeDoc(4)
+        let before = try (0..<4).map { try XCTUnwrap(doc.page(at: $0)) }
         let removed = PageCopy.remove([0, 2], from: doc)
+        XCTAssertEqual(removed.count, 2)
+        XCTAssertTrue(removed[0] === before[0])
+        XCTAssertTrue(removed[1] === before[2])
         XCTAssertEqual(doc.pageCount, 2)
         XCTAssertEqual(widths(doc), [601, 603])
         XCTAssertEqual(removed.map { Int($0.bounds(for: .mediaBox).width) }, [600, 602])
