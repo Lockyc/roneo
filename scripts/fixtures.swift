@@ -3,6 +3,7 @@
 import CoreGraphics
 import CoreText
 import Foundation
+import PDFKit
 
 let args = CommandLine.arguments
 let out = URL(fileURLWithPath: args.count > 1 ? args[1] : "build/fixtures", isDirectory: true)
@@ -73,3 +74,20 @@ write("label-sheet.pdf", box: a4, count: 1) { _, ctx in
     // Just inside the square's top edge: its centre is label 11's cell.
     draw("50 mm", size: 12, centredIn: square, y: square.maxY - 4 * mm, in: ctx)
 }
+
+write("six-page.pdf", box: a4, count: 6) { numbered($0, 6, box: a4, $1) }
+
+// Opens without a prompt (no user password) but the owner password withholds page assembly.
+// CoreGraphics can't clear the assembly permission, so qpdf re-encrypts the file.
+write("no-assembly.pdf", box: a4, count: 3) { numbered($0, 3, box: a4, $1) }
+let noAssembly = out.appendingPathComponent("no-assembly.pdf")
+let qpdf = Process()
+qpdf.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+qpdf.arguments = ["qpdf", "--replace-input", "--encrypt", "", "roneo", "256",
+                  "--modify-other=n", "--assemble=n", "--", noAssembly.path]
+do { try qpdf.run() } catch { fatalError("can't run qpdf for no-assembly.pdf: \(error)") }
+qpdf.waitUntilExit()
+guard qpdf.terminationStatus == 0,
+      let restricted = PDFDocument(url: noAssembly),
+      !restricted.isLocked, !restricted.allowsDocumentAssembly
+else { fatalError("no-assembly.pdf must open unlocked with assembly forbidden") }
