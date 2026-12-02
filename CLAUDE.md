@@ -17,12 +17,9 @@ print path. Deferred work is in [docs/FOLLOWUPS.md](docs/FOLLOWUPS.md).
 
 ## Layout
 
-- `Sources/RoneoCore/` — Foundation only; never AppKit or PDFKit. Every decision the unit tests
-  cover lives here: settings, `Preflight`, `JobBuilder`, `Cups`, `BarChoices`, `BarState`, `FileWatcher`, `FileStamp`, `ReloadGate`, and page editing: `PageOrder`, `ExtractName`, `PageEditing`, `PageDrop`.
+- `Sources/RoneoCore/` — Foundation only; never AppKit or PDFKit. Every decision the unit tests cover lives here: settings, `Preflight`, `JobBuilder`, `Cups`, `BarChoices`, `BarState`, `FileWatcher`, `FileStamp`, `ReloadGate`, and page editing: `PageOrder`, `ExtractName`, `PageEditing`, `PageDrop`.
 - `Sources/RoneoPDF/` — Foundation and PDFKit only; no AppKit views. `PageCopy` holds the page operations (copy, reorder, insert, remove).
-- `Sources/Roneo/` — the AppKit executable (Sparkle for updates); no unit tests, so it takes its
-  decisions from the two libraries. `PrintController` owns one window's print bar and takes over
-  the window's `barHeight` placeholder constraint; `PrintBarView` is layout only; `PageSidebar` is the page list and its drag and drop.
+- `Sources/Roneo/` — the AppKit executable (Sparkle for updates); no unit tests, so it takes its decisions from the two libraries. `PrintController` owns one window's print bar and takes over the window's `barHeight` placeholder constraint; `PrintBarView` is layout only; `PageSidebar` is the page list and its drag and drop.
 - `Tests/RoneoCoreTests/`, `Tests/RoneoPDFTests/` — XCTest, plus Swift Testing property tests
   (`PropertyBased`) in RoneoCoreTests; `swift test` runs both.
 - `Support/Info.plist` — bundle template; `just bundle` stamps `VERSION` into it.

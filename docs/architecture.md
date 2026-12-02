@@ -16,51 +16,33 @@ the file itself, so 100% is exact.
 
 ## Targets
 
-- `RoneoCore` — Foundation only. Print-job decisions: settings and their defaults, preflight,
-  the `lp` arguments (double-sided binding included), page ranges, CUPS queries and job state,
-  the bar's display choices (`BarChoices`) and which printer it is on and why Print is blocked
-  (`BarState`); and when an open file may have changed on disk (`FileWatcher`), whether it did
-  (`FileStamp`) and when it is re-read (`ReloadGate`); and page editing: the order after a move
-  (`PageOrder`), the name of a PDF made from dragged-out pages (`ExtractName`), when pages can be
-  edited and deleted and where the view goes after a delete (`PageEditing`), and what a drop on
-  the sidebar does (`PageDrop`).
-- `RoneoPDF` — Foundation and PDFKit. Document facts the print path needs: first-page
-  orientation, print permission, and the file `lp` receives (`PrintableFile`); and page
-  operations on a `PDFDocument`: copy, reorder, insert and remove (`PageCopy`).
-- `Roneo` — the AppKit executable: document, window, viewer, page sidebar and print bar. `PrinterDirectory`
-  reads the printer list for every window; `PrintController` drives one window's bar (controls,
-  Print, job polling); `PrintBarView` is layout only. It holds no decision the unit tests should cover; those live in the two libraries.
+- `RoneoCore` — Foundation only. Print-job decisions: settings and their defaults, preflight, the `lp` arguments (double-sided binding included), page ranges, CUPS queries and job state, the bar's display choices (`BarChoices`) and which printer it is on and why Print is blocked (`BarState`); and when an open file may have changed on disk (`FileWatcher`), whether it did (`FileStamp`) and when it is re-read (`ReloadGate`); and page editing: the order after a move (`PageOrder`), the name of a PDF made from dragged-out pages (`ExtractName`), when pages can be edited and deleted and where the view goes after a delete (`PageEditing`), and what a drop on the sidebar does (`PageDrop`).
+- `RoneoPDF` — Foundation and PDFKit. Document facts the print path needs: first-page orientation, print permission, and the file `lp` receives (`PrintableFile`); and page operations on a `PDFDocument`: copy, reorder, insert and remove (`PageCopy`).
+- `Roneo` — the AppKit executable: document, window, viewer, page sidebar and print bar. `PrinterDirectory` reads the printer list for every window; `PrintController` drives one window's bar (controls, Print, job polling); `PrintBarView` is layout only. It holds no decision the unit tests should cover; those live in the two libraries.
 
 ## Viewer
 
-An AppKit document-based app (`NSDocument`) hosts PDFKit's `PDFView`: continuous
-vertical scroll, a page sidebar (⌥⌘2; see Pages), zoom (actual size ⌘0, fit width, ⌘+ and ⌘−),
-Find (⌘F, ⌘G), page up and down, and go-to-page (⌥⌘G).
+An AppKit document-based app (`NSDocument`) hosts PDFKit's `PDFView`: continuous vertical scroll, a page sidebar (⌥⌘2; see Pages), zoom (actual size ⌘0, fit width, ⌘+ and ⌘−), Find (⌘F, ⌘G), page up and down, and go-to-page (⌥⌘G).
 
 - One window per document. Automatic window tabbing is off. A launch or Dock click that opens
   and restores nothing shows a blank window (`PDFFileDocument.openBlank`), never the Open panel.
 - Window restoration reopens what was open at quit at the same page and zoom (viewing state, not
   print state); Open Recent reopens a file at its first page.
-- PDF is declared as a Default-rank document type with the Editor role. "Make roneo the default PDF viewer" calls
-  `NSWorkspace.setDefaultApplication(at:toOpen:)`; once roneo is the default the item
-  is disabled with "roneo is the default PDF viewer".
-- The view reloads when the file changes on disk, keeping page and zoom, so a regenerated sheet
-  reprints without reopening. A deleted file stays on screen as last read. With unsaved page
-  edits (`ReloadGate.Settle.askBeforeReload`), a sheet asks instead: "“<doc>” changed on disk",
-  Keep My Changes (saves over the file) or Revert (reloads it). roneo's own saves never reload.
+- PDF is declared as a Default-rank document type with the Editor role. "Make roneo the default PDF viewer" calls `NSWorkspace.setDefaultApplication(at:toOpen:)`; once roneo is the default the item is disabled with "roneo is the default PDF viewer".
+- The view reloads when the file changes on disk, keeping page and zoom, so a regenerated sheet reprints without reopening. A deleted file stays on screen as last read. With unsaved page edits (`ReloadGate.Settle.askBeforeReload`), a sheet asks instead: "“<doc>” changed on disk", Keep My Changes (saves over the file) or Revert (reloads it). roneo's own saves never reload.
 
 ## Pages
 
 The sidebar (`PageSidebar`) lists one thumbnail per page with its label beneath, in a single column. Click selects and shows a page; ⌘-click and ⇧-click select several. With one page selected, the selection follows the page in view.
 
-- Reorder: drag the selected thumbnails within the sidebar; an insertion line shows the gap (`PageOrder.move`).
+- Reorder: drag the selected thumbnails within the sidebar (`PageOrder.move`).
 - Delete: ⌫ or Edit → Delete while the sidebar has focus. Deleting every page is refused (`PageEditing.canDelete`), and the view keeps the nearest surviving page (`PageEditing.indexAfterDelete`).
 - Drag out: to the Finder or any app taking files writes one new PDF of the selected pages in document order, named by `ExtractName` (`<doc> (page 3).pdf`, `<doc> (pages 3–4).pdf`, `<doc> (pages 1–3, 5).pdf`). The receiving app picks the folder and sets the name apart from a file already there.
 - Drag between roneo windows copies the pages into the target at the drop gap; a drag within one window moves them.
 - Drop from the Finder: a PDF dropped on the sidebar inserts all its pages at the gap. A password-protected PDF, one that forbids page changes, or a non-PDF is refused (`PageDrop.action`).
-- Undo and redo go through the document's undo manager: "Move Page(s)", "Delete Page(s)", "Insert Page(s)". Pages are moved, not copied, within a document (`PageCopy.reorder`), so annotations survive.
+- Undo and redo go through the document's undo manager: "Move Page(s)", "Delete Page(s)", "Insert Page(s)". Pages are moved, not copied, within a document (`PageCopy.reorder`).
 - Saving: page edits autosave in place, as Preview does (`autosavesInPlace`). File gains Duplicate (⇧⌘S), Rename…, Move To… and Revert To ▸ (Browse All Versions…), the `NSDocument` standard actions.
-- When editing is unavailable (`PageEditing.reason`), the sidebar stays, every editing affordance is disabled, nothing is dropped, and the sidebar's tooltip gives the reason: the PDF forbids document assembly ("This PDF doesn't allow page changes"), or it is encrypted ("roneo can't save page changes to an encrypted PDF": a write would strip the encryption), or the window is blank ("Open a PDF to change its pages"). Drag out is unavailable only when the PDF forbids assembly (`PageEditing.dragOutReason`).
+- When editing is unavailable (`PageEditing.reason`), the sidebar stays, every editing affordance is disabled, nothing is dropped, and the sidebar's tooltip gives the reason: the PDF forbids document assembly ("This PDF doesn't allow page changes"), or it is encrypted ("roneo can't save page changes to an encrypted PDF"), or the window is blank ("Open a PDF to change its pages"). Drag out is unavailable only when the PDF forbids assembly (`PageEditing.dragOutReason`).
 - Print sends the document as edited (`PDFFileDocument.printData`) once pages have changed, and the bytes last read or written before that; pages are never re-rendered, so 100% stays exact.
 
 ## Print bar
