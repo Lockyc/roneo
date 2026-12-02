@@ -43,15 +43,9 @@ final class PageSidebar: NSView, NSCollectionViewDataSource, NSCollectionViewDel
     private let collection = PageCollectionView()
     private let scroll = NSScrollView()
     private let thumbnails = NSCache<PDFPage, NSImage>()
-    private var rendering = Set<ObjectIdentifier>()
-    private let renderQueue = DispatchQueue(label: "roneo.thumbnails", qos: .userInitiated)
     private let dropReader = PageDropReader()
     /// The selected page objects when the pages began to change, reselected wherever they land.
     private var selectionBeforeEdit: [PDFPage] = []
-    /// The pages in their order when the pages began to change.
-    private var orderBeforeEdit: [PDFPage] = []
-    /// Pages whose thumbnail was being drawn when they moved; that drawing is discarded.
-    private var staleRenders = Set<ObjectIdentifier>()
 
     /// The sidebar holds keyboard focus, so ⌫ and Edit → Delete act on its selection.
     var hasFocus: Bool { window?.firstResponder === collection }
@@ -103,34 +97,17 @@ final class PageSidebar: NSView, NSCollectionViewDataSource, NSCollectionViewDel
     func pagesWillChange() {
         guard let pages else { return }
         selectionBeforeEdit = selectedPages.compactMap { pages.page(at: $0) }
-        orderBeforeEdit = (0..<pages.pageCount).compactMap { pages.page(at: $0) }
     }
 
-    /// Called after the document's pages change: re-lists them, redraws the thumbnails of pages
-    /// that moved or came back, and reselects the selected pages that are still there.
+    /// Called after the document's pages change: re-lists them and reselects the selected pages
+    /// that are still there.
     func pagesDidChange() {
-        if let pages {
-            let before = Dictionary(orderBeforeEdit.enumerated().map { (ObjectIdentifier($1), $0) },
-                                    uniquingKeysWith: { first, _ in first })
-            for index in 0..<pages.pageCount {
-                guard let page = pages.page(at: index), before[ObjectIdentifier(page)] != index else { continue }
-                forgetThumbnail(of: page)
-            }
-        }
         collection.toolTip = document?.editingUnavailableReason
         collection.reloadData()
         if let pages {
             selectedPages = IndexSet(selectionBeforeEdit.map { pages.index(for: $0) }.filter { $0 != NSNotFound })
         }
         selectionBeforeEdit = []
-        orderBeforeEdit = []
-    }
-
-    /// A page is briefly outside its document while it moves, and draws blank then; a thumbnail
-    /// cached or being drawn across an edit is drawn again.
-    private func forgetThumbnail(of page: PDFPage) {
-        thumbnails.removeObject(forKey: page)
-        if rendering.contains(ObjectIdentifier(page)) { staleRenders.insert(ObjectIdentifier(page)) }
     }
 
     /// With at most one page selected, selects the page in view and scrolls it into sight.
@@ -168,24 +145,19 @@ final class PageSidebar: NSView, NSCollectionViewDataSource, NSCollectionViewDel
         return item
     }
 
-    /// The cached thumbnail of `page`, or nil while it is drawn off the main thread; the item
-    /// showing the page gets it when it is ready.
+    /// The cached thumbnail of `page`, or nil until it is drawn. Each page is drawn in its own turn
+    /// of the main queue, where every page edit also runs, so scrolling stays live between pages;
+    /// a page scrolled out of sight by then is skipped. The cache is keyed by page object, so a
+    /// page keeps its thumbnail when it moves or comes back.
     private func thumbnail(for page: PDFPage) -> NSImage? {
         if let image = thumbnails.object(forKey: page) { return image }
-        guard rendering.insert(ObjectIdentifier(page)).inserted else { return nil }
-        let drawn = UncheckedPage(page: page)
-        renderQueue.async { [weak self] in
-            let image = UncheckedImage(image: drawn.page.thumbnail(of: Self.thumbnailSize, for: .cropBox))
-            DispatchQueue.main.async {
-                guard let self else { return }
-                let id = ObjectIdentifier(drawn.page)
-                self.rendering.remove(id)
-                let stale = self.staleRenders.remove(id) != nil
-                if !stale { self.thumbnails.setObject(image.image, forKey: drawn.page) }
-                for case let item as PageItem in self.collection.visibleItems() where item.page === drawn.page {
-                    item.thumbnail.image = stale ? self.thumbnail(for: drawn.page) : image.image
-                }
-            }
+        DispatchQueue.main.async { [weak self, weak page] in
+            guard let self, let page else { return }
+            let items = self.collection.visibleItems().compactMap { $0 as? PageItem }.filter { $0.page === page }
+            guard !items.isEmpty else { return }
+            let image = self.thumbnails.object(forKey: page) ?? page.thumbnail(of: Self.thumbnailSize, for: .cropBox)
+            self.thumbnails.setObject(image, forKey: page)
+            for item in items { item.thumbnail.image = image }
         }
         return nil
     }
@@ -261,11 +233,6 @@ final class PageSidebar: NSView, NSCollectionViewDataSource, NSCollectionViewDel
         return action
     }
 }
-
-/// A page and a thumbnail crossing to and from the queue that draws thumbnails. The page is only
-/// read there, and the image is handed over whole.
-private struct UncheckedPage: @unchecked Sendable { let page: PDFPage }
-private struct UncheckedImage: @unchecked Sendable { let image: NSImage }
 
 /// Takes ⌫ and ⌦ to Delete.
 private final class PageCollectionView: NSCollectionView {
