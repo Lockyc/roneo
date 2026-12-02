@@ -50,4 +50,10 @@ final class PageDropTests: XCTestCase {
         XCTAssertEqual(PageDrop.gap(before: 9, count: 6), 6)
         XCTAssertEqual(PageDrop.gap(before: -1, count: 6), 0)
     }
+
+    func testDropOntoAPageLandsOnTheNearerSide() {
+        XCTAssertEqual(PageDrop.gap(onto: 2, lowerHalf: false, count: 6), 2)
+        XCTAssertEqual(PageDrop.gap(onto: 2, lowerHalf: true, count: 6), 3)
+        XCTAssertEqual(PageDrop.gap(onto: 5, lowerHalf: true, count: 6), 6)
+    }
 }

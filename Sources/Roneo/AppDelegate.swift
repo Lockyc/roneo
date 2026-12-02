@@ -154,6 +154,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             .separator(),
             item("Copy", #selector(NSText.copy(_:)), "c"),
             item("Select All", #selector(NSText.selectAll(_:)), "a"),
+            item("Delete", #selector(DocumentWindowController.deletePages(_:)), "\u{8}", []),
             .separator(),
             findItem,
         ])

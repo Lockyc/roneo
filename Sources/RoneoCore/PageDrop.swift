@@ -60,4 +60,10 @@ public enum PageDrop {
     public static func gap(before index: Int, count: Int) -> Int {
         min(max(index, 0), count)
     }
+
+    /// The gap a drop onto item `index` lands in: before it over its upper half, after it over its
+    /// lower half.
+    public static func gap(onto index: Int, lowerHalf: Bool, count: Int) -> Int {
+        gap(before: lowerHalf ? index + 1 : index, count: count)
+    }
 }

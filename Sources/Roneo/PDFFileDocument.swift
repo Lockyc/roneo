@@ -8,6 +8,8 @@ import RoneoPDF
 /// autosave in place, as in Preview. The whole file is read into memory, so the window keeps
 /// showing it if the file is replaced mid-write or deleted.
 @objc(PDFFileDocument) final class PDFFileDocument: NSDocument {
+    /// Posted on the main queue, with the document as object, just before its pages change.
+    static let willChangePages = Notification.Name("PDFFileDocumentWillChangePages")
     /// Posted on the main queue, with the document as object, after its pages change.
     static let didChangePages = Notification.Name("PDFFileDocumentDidChangePages")
 
@@ -149,16 +151,19 @@ import RoneoPDF
 
     /// Inserts copies of `pages` of `source` before the page at `gap`.
     func insertPages(from source: PDFDocument, pages: IndexSet, atGap gap: Int) {
-        guard editingUnavailableReason == nil, let pdf else { return }
+        guard editingUnavailableReason == nil, let pdf,
+              pages.contains(where: { $0 >= 0 && $0 < source.pageCount }) else { return }
         let before = pdf.pageCount
         let start = min(max(gap, 0), before)
         let inserted: IndexSet
+        pagesWillChange()
         do {
             inserted = try PageCopy.insert(source, pages: pages, into: pdf, at: gap)
         } catch {
             Self.log.error("insert failed: \(error.localizedDescription, privacy: .public)")
             // Take out any pages inserted before the failure, so the document is as it was.
             _ = PageCopy.remove(IndexSet(integersIn: start..<(start + pdf.pageCount - before)), from: pdf)
+            NotificationCenter.default.post(name: Self.didChangePages, object: self)
             return
         }
         guard !inserted.isEmpty else { return }
@@ -171,6 +176,7 @@ import RoneoPDF
     /// Applies `order` (`PageOrder.move`'s direction) and registers its inverse.
     private func reorder(to order: [Int], actionName: String) {
         guard let pdf else { return }
+        pagesWillChange()
         PageCopy.reorder(pdf, to: order)
         let inverse = PageOrder.inverse(order)
         undoManager?.registerUndo(withTarget: self) { $0.reorder(to: inverse, actionName: actionName) }
@@ -181,6 +187,7 @@ import RoneoPDF
     /// Removes `indices` and registers putting the same page objects back.
     private func remove(_ indices: IndexSet, actionName: String) {
         guard let pdf else { return }
+        pagesWillChange()
         let removed = PageCopy.remove(indices, from: pdf)
         undoManager?.registerUndo(withTarget: self) { $0.restore(removed, at: indices, actionName: actionName) }
         undoManager?.setActionName(actionName)
@@ -191,10 +198,15 @@ import RoneoPDF
     /// removing them again.
     private func restore(_ pages: [PDFPage], at indices: IndexSet, actionName: String) {
         guard let pdf else { return }
+        pagesWillChange()
         for (page, index) in zip(pages, indices) { pdf.insert(page, at: min(index, pdf.pageCount)) }
         undoManager?.registerUndo(withTarget: self) { $0.remove(indices, actionName: actionName) }
         undoManager?.setActionName(actionName)
         pagesDidChange()
+    }
+
+    private func pagesWillChange() {
+        NotificationCenter.default.post(name: Self.willChangePages, object: self)
     }
 
     private func pagesDidChange() {

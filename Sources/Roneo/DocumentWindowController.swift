@@ -1,8 +1,9 @@
 import AppKit
 import PDFKit
+import RoneoCore
 
-/// One document window: the print bar's container across the top, above a collapsible
-/// page-thumbnail sidebar beside the page column, which stacks the find strip (shown by ⌘F) and
+/// One document window: the print bar's container across the top, above a collapsible page
+/// sidebar (`PageSidebar`) beside the page column, which stacks the find strip (shown by ⌘F) and
 /// the `PDFView`.
 final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSMenuItemValidation,
     NSSearchFieldDelegate, PDFDocumentDelegate {
@@ -18,7 +19,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSMe
     private static let sidebarWidth: CGFloat = 140
     /// Wide enough for the whole print bar unclipped.
     private static let defaultWidth: CGFloat = 1100
-    private let thumbnails = PDFThumbnailView()
+    private let sidebar = PageSidebar()
+    /// Where the view was when the pages began to change: its destination and page index, and
+    /// the pages in their order then.
+    private var viewBeforeEdit: (destination: PDFDestination?, page: Int, pages: [PDFPage])?
     private let split = NSSplitView()
     private let findStrip = NSStackView()
     private let findField = NSSearchField()
@@ -76,11 +80,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSMe
         pdfView.displaysPageBreaks = true
         pdfView.autoScales = true
 
-        thumbnails.pdfView = pdfView
-        thumbnails.thumbnailSize = NSSize(width: 96, height: 128)
-        thumbnails.backgroundColor = .windowBackgroundColor
-        thumbnails.widthAnchor.constraint(greaterThanOrEqualToConstant: 100).isActive = true
-        let preferred = thumbnails.widthAnchor.constraint(equalToConstant: Self.sidebarWidth)
+        sidebar.pdfView = pdfView
+        sidebar.widthAnchor.constraint(greaterThanOrEqualToConstant: 100).isActive = true
+        let preferred = sidebar.widthAnchor.constraint(equalToConstant: Self.sidebarWidth)
         preferred.priority = .init(260)
         preferred.isActive = true
 
@@ -109,7 +111,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSMe
         split.isVertical = true
         split.dividerStyle = .thin
         split.frame = window.contentLayoutRect
-        split.addArrangedSubview(thumbnails)
+        split.addArrangedSubview(sidebar)
         split.addArrangedSubview(column)
         split.setHoldingPriority(.defaultHigh, forSubviewAt: 0)
         split.translatesAutoresizingMaskIntoConstraints = false
@@ -134,6 +136,14 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSMe
                                                name: .PDFViewPageChanged, object: pdfView)
         NotificationCenter.default.addObserver(self, selector: #selector(viewStateChanged(_:)),
                                                name: .PDFViewScaleChanged, object: pdfView)
+        NotificationCenter.default.addObserver(self, selector: #selector(pagesWillChange(_:)),
+                                               name: PDFFileDocument.willChangePages, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(pagesDidChange(_:)),
+                                               name: PDFFileDocument.didChangePages, object: nil)
+    }
+
+    override var document: AnyObject? {
+        didSet { sidebar.document = document as? PDFFileDocument }
     }
 
     private func buildFindStrip() {
@@ -220,12 +230,57 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSMe
         document?.invalidateRestorableState()
     }
 
+    // MARK: Page edits
+
+    @objc private func pagesWillChange(_ note: Notification) {
+        guard note.object as AnyObject? === document, let pdf = pdfView.document else { return }
+        viewBeforeEdit = (pdfView.currentDestination, currentPageIndex,
+                          (0..<pdf.pageCount).compactMap { pdf.page(at: $0) })
+        sidebar.pagesWillChange()
+    }
+
+    /// The view keeps the page it showed, wherever that page now sits; when the page went, the
+    /// nearest surviving page (`PageEditing.indexAfterDelete`). PDFView alone keeps the scroll
+    /// offset, which after a move shows a different page.
+    @objc private func pagesDidChange(_ note: Notification) {
+        guard note.object as AnyObject? === document else { return }
+        sidebar.pagesDidChange()
+        pdfView.layoutDocumentView()
+        if let before = viewBeforeEdit, let pdf = pdfView.document {
+            if let destination = before.destination, let page = destination.page, pdf.index(for: page) != NSNotFound {
+                pdfView.go(to: destination)
+            } else {
+                let remaining = Set((0..<pdf.pageCount).compactMap { pdf.page(at: $0) }.map(ObjectIdentifier.init))
+                let deleted = IndexSet(before.pages.indices.filter { !remaining.contains(ObjectIdentifier(before.pages[$0])) })
+                currentPageIndex = PageEditing.indexAfterDelete(before.page, deleted: deleted, count: before.pages.count)
+            }
+        }
+        viewBeforeEdit = nil
+        sidebar.followCurrentPage()
+    }
+
+    /// Edit → Delete and ⌫ in the sidebar: deletes the sidebar's selected pages.
+    @objc func deletePages(_ sender: Any?) {
+        guard canDeletePages, let doc = document as? PDFFileDocument else {
+            NSSound.beep()
+            return
+        }
+        doc.deletePages(sidebar.selectedPages)
+    }
+
+    /// Only a selection the sidebar shows is deleted.
+    private var canDeletePages: Bool {
+        guard !sidebar.isHidden, let doc = document as? PDFFileDocument, doc.editingUnavailableReason == nil,
+              let pdf = doc.pdf else { return false }
+        return PageEditing.canDelete(selected: sidebar.selectedPages.count, of: pdf.pageCount)
+    }
+
     // MARK: View menu
 
     @objc func toggleThumbnails(_ sender: Any?) {
-        thumbnails.isHidden.toggle()
+        sidebar.isHidden.toggle()
         split.adjustSubviews()
-        if !thumbnails.isHidden { split.setPosition(Self.sidebarWidth, ofDividerAt: 0) }
+        if !sidebar.isHidden { split.setPosition(Self.sidebarWidth, ofDividerAt: 0) }
     }
 
     @objc func actualSize(_ sender: Any?) {
@@ -429,8 +484,11 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSMe
         let viewable = pdfView.document.map { !$0.isLocked && $0.pageCount > 0 } ?? false
         switch item.action {
         case #selector(toggleThumbnails(_:)):
-            item.title = thumbnails.isHidden ? "Show Thumbnails" : "Hide Thumbnails"
+            item.title = sidebar.isHidden ? "Show Thumbnails" : "Hide Thumbnails"
             return true
+        case #selector(deletePages(_:)):
+            // ⌫ while typing (the find field) deletes text, never pages.
+            return canDeletePages && !(window?.firstResponder is NSText)
         case #selector(zoomIn(_:)):
             return viewable && pdfView.canZoomIn
         case #selector(zoomOut(_:)):
