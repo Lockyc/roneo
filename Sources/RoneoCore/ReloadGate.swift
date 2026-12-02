@@ -1,8 +1,10 @@
 import Foundation
 
 /// When a document open from disk re-reads its file: each change notification restarts a settle
-/// wait, a file whose size moved during the wait waits again, and a missing file keeps the last
-/// content. A notification that leaves the file's `FileStamp` as read is ignored, since reading the
+/// wait, a file whose size moved during the wait waits again, a missing file keeps the last
+/// content, and a settled file over a document with unsaved edits asks before reloading instead of
+/// discarding them. `didRead` is also the call after the app's own write, so that write's change
+/// report is ignored. A notification that leaves the file's `FileStamp` as read is ignored, since reading the
 /// file sets its access date and that is reported as a change too. `View` is the window's page and
 /// zoom from before a burst of changes, kept until a reload of the settled file is shown, so a
 /// reload of a half-written file can't move the view for good. The caller owns the timer.
@@ -23,6 +25,9 @@ public struct ReloadGate<View> {
         case wait
         /// Re-read the file.
         case reload
+        /// The file settled but the document has unsaved edits: the user chooses between keeping
+        /// them and reloading the file.
+        case askBeforeReload
     }
 
     public init() {}
@@ -45,7 +50,7 @@ public struct ReloadGate<View> {
     }
 
     /// The settle wait ran out with the file at `size` (nil when missing).
-    public mutating func settled(size: Int?) -> Settle {
+    public mutating func settled(size: Int?, hasUnsavedEdits: Bool) -> Settle {
         isWaiting = false
         guard let size else { return .keepLastContent }
         guard size == sizeAtChange else {
@@ -53,7 +58,7 @@ public struct ReloadGate<View> {
             isWaiting = true
             return .wait
         }
-        return .reload
+        return hasUnsavedEdits ? .askBeforeReload : .reload
     }
 
     /// The view to restore now that a reload is shown; the gate forgets it.

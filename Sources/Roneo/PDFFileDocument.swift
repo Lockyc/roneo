@@ -192,10 +192,10 @@ import RoneoCore
 
     private func reloadIfSettled() {
         reloadTimer = nil
-        let settle = reload.settled(size: fileSize)
+        let settle = reload.settled(size: fileSize, hasUnsavedEdits: isDocumentEdited)
         Self.log.info("settled: \(String(describing: settle), privacy: .public)")
         switch settle {
-        case .keepLastContent: return
+        case .keepLastContent, .askBeforeReload: return
         case .wait: startSettleTimer()
         case .reload: revertToFile()
         }

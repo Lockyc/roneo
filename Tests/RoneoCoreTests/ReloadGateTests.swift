@@ -25,7 +25,7 @@ final class ReloadGateTests: XCTestCase {
     func testAReloadDoesNotTriggerAnother() {
         var gate = readGate()
         XCTAssertTrue(gate.changed(stamp: s2, size: 120, view: "page 4"))
-        XCTAssertEqual(gate.settled(size: 120), .reload)
+        XCTAssertEqual(gate.settled(size: 120, hasUnsavedEdits: false), .reload)
         gate.didRead(s2)
         XCTAssertEqual(gate.takePreReloadView(), "page 4")
         XCTAssertFalse(gate.changed(stamp: s2, size: 120, view: "page 4"))
@@ -44,16 +44,51 @@ final class ReloadGateTests: XCTestCase {
     func testASizeChangeDuringTheWaitWaitsAgain() {
         var gate = readGate()
         XCTAssertTrue(gate.changed(stamp: s2, size: 50, view: "page 4"))
-        XCTAssertEqual(gate.settled(size: 80), .wait)
+        XCTAssertEqual(gate.settled(size: 80, hasUnsavedEdits: false), .wait)
         XCTAssertTrue(gate.isWaiting)
-        XCTAssertEqual(gate.settled(size: 80), .reload)
+        XCTAssertEqual(gate.settled(size: 80, hasUnsavedEdits: false), .reload)
         XCTAssertFalse(gate.isWaiting)
     }
 
     func testAMissingFileKeepsTheLastContent() {
         var gate = readGate()
         XCTAssertTrue(gate.changed(stamp: nil, size: nil, view: "page 4"))
-        XCTAssertEqual(gate.settled(size: nil), .keepLastContent)
+        XCTAssertEqual(gate.settled(size: nil, hasUnsavedEdits: false), .keepLastContent)
+        XCTAssertFalse(gate.isWaiting)
+    }
+
+    /// A settled file over a document with unsaved edits asks before reloading; without edits it
+    /// reloads.
+    func testASettledFileOverUnsavedEditsAsksBeforeReloading() {
+        var gate = readGate()
+        XCTAssertTrue(gate.changed(stamp: s2, size: 120, view: "page 4"))
+        XCTAssertEqual(gate.settled(size: 120, hasUnsavedEdits: true), .askBeforeReload)
+        XCTAssertFalse(gate.isWaiting)
+
+        XCTAssertTrue(gate.changed(stamp: s2, size: 120, view: "page 4"))
+        XCTAssertEqual(gate.settled(size: 120, hasUnsavedEdits: false), .reload)
+    }
+
+    /// A file still growing waits whatever the document holds; only a settled file asks.
+    func testAGrowingFileWaitsEvenWithUnsavedEdits() {
+        var gate = readGate()
+        XCTAssertTrue(gate.changed(stamp: s2, size: 50, view: "page 4"))
+        XCTAssertEqual(gate.settled(size: 80, hasUnsavedEdits: true), .wait)
+        XCTAssertEqual(gate.settled(size: 80, hasUnsavedEdits: true), .askBeforeReload)
+    }
+
+    func testAMissingFileKeepsTheLastContentOverUnsavedEdits() {
+        var gate = readGate()
+        XCTAssertTrue(gate.changed(stamp: nil, size: nil, view: "page 4"))
+        XCTAssertEqual(gate.settled(size: nil, hasUnsavedEdits: true), .keepLastContent)
+    }
+
+    /// After roneo's own write the caller records the new stamp; the watcher's report of that write
+    /// then starts no wait.
+    func testTheStampAfterOwnWriteIsNotAChange() {
+        var gate = readGate()
+        gate.didRead(s2)
+        XCTAssertFalse(gate.changed(stamp: s2, size: 120, view: "page 4"))
         XCTAssertFalse(gate.isWaiting)
     }
 
@@ -62,7 +97,7 @@ final class ReloadGateTests: XCTestCase {
         var gate = readGate()
         XCTAssertTrue(gate.changed(stamp: s2, size: 120, view: "page 4"))
         XCTAssertTrue(gate.changed(stamp: s2, size: 130, view: "page 1"))
-        XCTAssertEqual(gate.settled(size: 130), .reload)
+        XCTAssertEqual(gate.settled(size: 130, hasUnsavedEdits: false), .reload)
         XCTAssertEqual(gate.takePreReloadView(), "page 4")
         XCTAssertNil(gate.takePreReloadView())
     }
