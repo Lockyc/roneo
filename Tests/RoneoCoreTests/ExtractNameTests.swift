@@ -18,4 +18,11 @@ final class ExtractNameTests: XCTestCase {
         let used: Set<String> = ["Invoice (page 3).pdf", "Invoice (page 3) 2.pdf"]
         XCTAssertEqual(name([2], taken: { used.contains($0) }), "Invoice (page 3) 3.pdf")
     }
+
+    func testDocumentNameDropsOnlyAPDFExtension() {
+        XCTAssertEqual(ExtractName.documentName("Invoice.pdf"), "Invoice")
+        XCTAssertEqual(ExtractName.documentName("Invoice.PDF"), "Invoice")
+        XCTAssertEqual(ExtractName.documentName("Invoice"), "Invoice")
+        XCTAssertEqual(ExtractName.documentName("v1.2 notes"), "v1.2 notes")
+    }
 }

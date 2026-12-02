@@ -19,4 +19,19 @@ final class PageEditingTests: XCTestCase {
         XCTAssertFalse(PageEditing.canDelete(selected: 0, of: 3))
         XCTAssertTrue(PageEditing.canDelete(selected: 2, of: 3))
     }
+
+    func testIndexAfterDeleteKeepsASurvivingPage() {
+        XCTAssertEqual(PageEditing.indexAfterDelete(4, deleted: [1, 2], count: 6), 2)
+        XCTAssertEqual(PageEditing.indexAfterDelete(0, deleted: [3], count: 6), 0)
+    }
+
+    func testIndexAfterDeletingTheCurrentPageIsTheNextSurvivor() {
+        XCTAssertEqual(PageEditing.indexAfterDelete(2, deleted: [2, 3], count: 6), 2)
+        XCTAssertEqual(PageEditing.indexAfterDelete(1, deleted: [0, 1], count: 6), 0)
+    }
+
+    func testIndexAfterDeletingTheLastPagesIsThePreviousSurvivor() {
+        XCTAssertEqual(PageEditing.indexAfterDelete(5, deleted: [4, 5], count: 6), 3)
+        XCTAssertEqual(PageEditing.indexAfterDelete(4, deleted: [1, 4, 5], count: 6), 2)
+    }
 }

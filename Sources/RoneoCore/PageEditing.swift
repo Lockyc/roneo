@@ -21,4 +21,13 @@ public enum PageEditing {
     public static func canDelete(selected: Int, of count: Int) -> Bool {
         selected > 0 && selected < count
     }
+
+    /// The index, after `deleted` are removed from `count` pages, of the page to keep in view when
+    /// page `index` was in view: that page itself, or when it was deleted the next surviving page,
+    /// or the last surviving one before it.
+    public static func indexAfterDelete(_ index: Int, deleted: IndexSet, count: Int) -> Int {
+        let survivors = (0..<count).filter { !deleted.contains($0) }
+        let kept = survivors.first { $0 >= index } ?? survivors.last ?? 0
+        return survivors.firstIndex(of: kept) ?? 0
+    }
 }

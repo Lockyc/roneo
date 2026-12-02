@@ -19,4 +19,10 @@ public enum ExtractName {
         }
         return name
     }
+
+    /// The `document` part of a name: `displayName` without a `.pdf` extension.
+    public static func documentName(_ displayName: String) -> String {
+        let ext = (displayName as NSString).pathExtension
+        return ext.lowercased() == "pdf" ? (displayName as NSString).deletingPathExtension : displayName
+    }
 }
