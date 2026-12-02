@@ -155,16 +155,12 @@ import RoneoPDF
     func insertPages(from source: PDFDocument, pages: IndexSet, atGap gap: Int) {
         guard editingUnavailableReason == nil, let pdf,
               pages.contains(where: { $0 >= 0 && $0 < source.pageCount }) else { return }
-        let before = pdf.pageCount
-        let start = min(max(gap, 0), before)
         let inserted: IndexSet
         pagesWillChange()
         do {
             inserted = try PageCopy.insert(source, pages: pages, into: pdf, at: gap)
         } catch {
             Self.log.error("insert failed: \(error.localizedDescription, privacy: .public)")
-            // Take out any pages inserted before the failure, so the document is as it was.
-            _ = PageCopy.remove(IndexSet(integersIn: start..<(start + pdf.pageCount - before)), from: pdf)
             pagesDidChange(edited: false)
             return
         }

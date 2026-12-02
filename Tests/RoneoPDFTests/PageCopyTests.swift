@@ -18,6 +18,11 @@ private final class WatchedDocument: PDFDocument {
     }
 }
 
+/// A page whose `copy()` is not a page.
+private final class UncopyablePage: PDFPage {
+    override func copy(with zone: NSZone? = nil) -> Any { NSObject() }
+}
+
 final class PageCopyTests: XCTestCase {
     private var dir: URL!
 
@@ -101,6 +106,14 @@ final class PageCopyTests: XCTestCase {
         XCTAssertEqual(added, [1])
         XCTAssertEqual(widths(doc), [600, 600, 601, 602])
         XCTAssertEqual(source.pageCount, 2)
+    }
+
+    func testInsertIsAllOrNothing() throws {
+        let doc = try makeDoc(3)
+        let source = try makeDoc(2)
+        source.insert(UncopyablePage(), at: 1)
+        XCTAssertThrowsError(try PageCopy.insert(source, pages: [0, 1, 2], into: doc, at: 1))
+        XCTAssertEqual(widths(doc), [600, 601, 602])
     }
 
     func testRemoveReturnsPages() throws {

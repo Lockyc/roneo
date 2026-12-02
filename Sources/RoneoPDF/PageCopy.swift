@@ -51,20 +51,20 @@ public enum PageCopy {
     }
 
     /// Inserts copies of `pages` of `source` into `doc` before the page at `gap` (clamped to the
-    /// document), in ascending order, and returns the indices they now occupy.
+    /// document), in ascending order, and returns the indices they now occupy. Throws, leaving
+    /// `doc` untouched, when any page can't be copied.
     public static func insert(
         _ source: PDFDocument, pages: IndexSet, into doc: PDFDocument, at gap: Int
     ) throws -> IndexSet {
-        let start = min(max(gap, 0), doc.pageCount)
-        var count = 0
-        for index in pages where index >= 0 && index < source.pageCount {
+        let copies = try pages.filter { $0 >= 0 && $0 < source.pageCount }.map { index in
             guard let page = source.page(at: index)?.copy() as? PDFPage else {
                 throw CocoaError(.fileWriteUnknown)
             }
-            doc.insert(page, at: start + count)
-            count += 1
+            return page
         }
-        return IndexSet(integersIn: start..<(start + count))
+        let start = min(max(gap, 0), doc.pageCount)
+        for (offset, page) in copies.enumerated() { doc.insert(page, at: start + offset) }
+        return IndexSet(integersIn: start..<(start + copies.count))
     }
 
     /// Removes `pages` from `doc` and returns them in ascending index order, so an undo can put
