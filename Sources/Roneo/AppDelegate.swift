@@ -119,11 +119,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         let recentItem = item("Open Recent", nil)
         recentMenu.delegate = self
         recentItem.submenu = recentMenu
+        let revertMenu = NSMenu(title: "Revert To")
+        [
+            item("Last Saved", #selector(NSDocument.revertToSaved(_:))),
+            item("Browse All Versions…", #selector(NSDocument.browseVersions(_:))),
+        ].forEach(revertMenu.addItem)
+        let revertItem = item("Revert To", nil)
+        revertItem.submenu = revertMenu
         add("File", [
             item("Open…", #selector(NSDocumentController.openDocument(_:)), "o"),
             recentItem,
             .separator(),
             item("Close", #selector(NSWindow.performClose(_:)), "w"),
+            item("Duplicate", #selector(NSDocument.duplicate(_:)), "s", [.command, .shift]),
+            item("Rename…", #selector(NSDocument.rename(_:))),
+            item("Move To…", #selector(NSDocument.move(_:))),
+            revertItem,
             .separator(),
             item("Print", #selector(DocumentWindowController.printFromBar(_:)), ""),
             item("Print with System Dialog…", #selector(DocumentWindowController.printWithSystemDialog(_:)), "p"),
@@ -138,6 +149,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         let findItem = item("Find", nil)
         findItem.submenu = findMenu
         add("Edit", [
+            item("Undo", Selector(("undo:")), "z"),
+            item("Redo", Selector(("redo:")), "z", [.command, .shift]),
+            .separator(),
             item("Copy", #selector(NSText.copy(_:)), "c"),
             item("Select All", #selector(NSText.selectAll(_:)), "a"),
             .separator(),

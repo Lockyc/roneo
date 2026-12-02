@@ -69,6 +69,7 @@ final class PrintController: NSObject, NSTextFieldDelegate {
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(refresh), name: .PDFViewDocumentChanged, object: window.pdfView)
         center.addObserver(self, selector: #selector(refresh), name: .PDFViewPageChanged, object: window.pdfView)
+        center.addObserver(self, selector: #selector(refresh), name: PDFFileDocument.didChangePages, object: document)
         if let w = window.window {
             center.addObserver(self, selector: #selector(refresh), name: NSWindow.didBecomeKeyNotification, object: w)
         }
@@ -204,7 +205,7 @@ final class PrintController: NSObject, NSTextFieldDelegate {
     /// repeats (Space on a focused Print button) are ignored, so holding it sends one job.
     func printFromBar() {
         if let event = NSApp.currentEvent, event.type == .keyDown, event.isARepeat { return }
-        guard blockReason == nil, let settings, let pdf, let data = document?.data,
+        guard blockReason == nil, let settings, let pdf, let data = document?.printData,
               let windowController else { return }
         let pageCount = pdf.pageCount
         let currentPage = windowController.currentPageIndex + 1
@@ -221,7 +222,7 @@ final class PrintController: NSObject, NSTextFieldDelegate {
         let submitter = PrintSubmitter(emptyHome: PrinterDirectory.emptyHome)
         queue.async { [weak self] in
             let result = Result { () throws -> String in
-                // The bytes the window parsed, so pages, landscape and preflight match what is
+                // The bytes of the pages the window shows, so pages, landscape and preflight match what is
                 // sent; PDFDocument isn't thread-safe, so the window's own is never touched here.
                 let file = try PrintableFile.write(data, password: password, scratch: Scratch.app.directory)
                 defer { try? FileManager.default.removeItem(at: file) }
