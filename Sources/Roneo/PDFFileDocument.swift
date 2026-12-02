@@ -14,6 +14,8 @@ import RoneoPDF
     static let didChangePages = Notification.Name("PDFFileDocumentDidChangePages")
 
     private(set) var pdf: PDFDocument?
+    /// Names this document in a page drag (`PageDrop.Pages`).
+    let dragIdentifier = UUID()
     /// The bytes `pdf` was parsed from, or last written to its file.
     private(set) var data: Data?
     /// True once the pages changed after `data` was read or written.
@@ -163,14 +165,37 @@ import RoneoPDF
             Self.log.error("insert failed: \(error.localizedDescription, privacy: .public)")
             // Take out any pages inserted before the failure, so the document is as it was.
             _ = PageCopy.remove(IndexSet(integersIn: start..<(start + pdf.pageCount - before)), from: pdf)
-            NotificationCenter.default.post(name: Self.didChangePages, object: self)
+            pagesDidChange(edited: false)
             return
         }
-        guard !inserted.isEmpty else { return }
-        let name = inserted.count == 1 ? "Insert Page" : "Insert Pages"
-        undoManager?.registerUndo(withTarget: self) { $0.remove(inserted, actionName: name) }
-        undoManager?.setActionName(name)
-        pagesDidChange()
+        if !inserted.isEmpty {
+            let name = Self.insertActionName(inserted.count)
+            undoManager?.registerUndo(withTarget: self) { $0.remove(inserted, actionName: name) }
+            undoManager?.setActionName(name)
+        }
+        pagesDidChange(edited: !inserted.isEmpty)
+    }
+
+    /// Inserts every page of each of `files`, in order, from `gap` on, as one undoable step, and
+    /// returns the indices the pages now occupy.
+    @discardableResult
+    func insertPages(from files: [PDFDocument], atGap gap: Int) -> IndexSet {
+        guard let pdf else { return [] }
+        let start = min(max(gap, 0), pdf.pageCount)
+        var next = start
+        undoManager?.beginUndoGrouping()
+        for file in files {
+            let before = pdf.pageCount
+            insertPages(from: file, pages: IndexSet(integersIn: 0..<file.pageCount), atGap: next)
+            next += pdf.pageCount - before
+        }
+        if next > start { undoManager?.setActionName(Self.insertActionName(next - start)) }
+        undoManager?.endUndoGrouping()
+        return IndexSet(integersIn: start..<next)
+    }
+
+    private static func insertActionName(_ count: Int) -> String {
+        count == 1 ? "Insert Page" : "Insert Pages"
     }
 
     /// Applies `order` (`PageOrder.move`'s direction) and registers its inverse.
@@ -209,8 +234,9 @@ import RoneoPDF
         NotificationCenter.default.post(name: Self.willChangePages, object: self)
     }
 
-    private func pagesDidChange() {
-        editedSinceRead = true
+    /// Follows every `pagesWillChange`; `edited` is false when the pages ended as they were.
+    private func pagesDidChange(edited: Bool = true) {
+        if edited { editedSinceRead = true }
         NotificationCenter.default.post(name: Self.didChangePages, object: self)
     }
 

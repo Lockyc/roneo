@@ -8,19 +8,15 @@ import UniformTypeIdentifiers
 /// The pasteboard side of dragging pages: what a dragged thumbnail writes, and what a drop on a
 /// sidebar carries.
 enum PageDrag {
-    /// Pages dragged from a roneo sidebar (`PageDrop.Pages`), readable only within this app.
+    /// Pages dragged from a roneo sidebar (`PageDrop.Pages`). Any process can read the type; the
+    /// pages are found only when the document it names is open in this one.
     static let pagesType = NSPasteboard.PasteboardType("com.lockyc.roneo.pages")
 
-    /// Identifies an open document in a `PageDrop.Pages` payload.
-    static func identifier(of document: PDFFileDocument) -> Int {
-        ObjectIdentifier(document).hashValue
-    }
-
-    /// The open document `identifier(of:)` named.
-    static func document(identifiedBy id: Int) -> PDFFileDocument? {
+    /// The document open in this process whose `dragIdentifier` is `id`.
+    static func document(identifiedBy id: UUID) -> PDFFileDocument? {
         NSDocumentController.shared.documents.lazy
             .compactMap { $0 as? PDFFileDocument }
-            .first { identifier(of: $0) == id }
+            .first { $0.dragIdentifier == id }
     }
 }
 
@@ -35,7 +31,7 @@ final class PageDragItem: NSFilePromiseProvider, NSFilePromiseProviderDelegate {
 
     init(source: PDFFileDocument, pages: IndexSet, promisesFile: Bool) {
         self.source = source
-        payload = PageDrop.Pages(document: PageDrag.identifier(of: source), pages: pages)
+        payload = PageDrop.Pages(document: source.dragIdentifier, pages: pages)
         self.promisesFile = promisesFile
         super.init()
         fileType = UTType.pdf.identifier
@@ -55,24 +51,19 @@ final class PageDragItem: NSFilePromiseProvider, NSFilePromiseProviderDelegate {
         type == PageDrag.pagesType ? payload.data : super.pasteboardPropertyList(forType: type)
     }
 
-    private func fileName(taken: (String) -> Bool) -> String {
-        ExtractName.make(document: ExtractName.documentName(source?.displayName ?? "Untitled"),
-                         pages: payload.indexSet, taken: taken)
-    }
-
+    /// The receiver picks the folder, and the number that sets the name apart from a file
+    /// already there.
     func filePromiseProvider(_ provider: NSFilePromiseProvider, fileNameForType fileType: String) -> String {
-        fileName { _ in false }
+        ExtractName.make(document: ExtractName.documentName(source?.displayName ?? "Untitled"),
+                         pages: payload.indexSet, taken: { _ in false })
     }
 
-    /// Writes the pages, in document order, under the name `fileName` picks in the destination
-    /// folder.
+    /// Writes the pages, in document order, to the file the receiver named.
     func filePromiseProvider(_ provider: NSFilePromiseProvider, writePromiseTo url: URL,
                              completionHandler: @escaping (Error?) -> Void) {
-        let folder = url.deletingLastPathComponent()
-        let name = fileName { FileManager.default.fileExists(atPath: folder.appendingPathComponent($0).path) }
         do {
             guard let pdf = source?.pdf else { throw CocoaError(.fileWriteUnknown) }
-            try PageCopy.data(pdf, pages: payload.indexSet).write(to: folder.appendingPathComponent(name))
+            try PageCopy.data(pdf, pages: payload.indexSet).write(to: url)
             completionHandler(nil)
         } catch {
             Self.log.error("drag out failed: \(error.localizedDescription, privacy: .public)")
@@ -107,7 +98,11 @@ final class PageDropReader {
         let urls = pasteboard.readObjects(forClasses: [NSURL.self],
                                           options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
         guard !urls.isEmpty else { return Contents(source: .other, files: []) }
-        let files = urls.compactMap { url in PDFDocument(url: url).flatMap { $0.isLocked ? nil : $0 } }
-        return Contents(source: .files(allOpenUnlocked: files.count == urls.count), files: files)
+        let opened = urls.map { PDFDocument(url: $0) }
+        let files = opened.map { pdf in
+            PageDrop.File(isPDF: pdf != nil, isLocked: pdf?.isLocked ?? false,
+                          allowsAssembly: pdf?.allowsDocumentAssembly ?? false)
+        }
+        return Contents(source: .files(files), files: opened.compactMap { $0 })
     }
 }

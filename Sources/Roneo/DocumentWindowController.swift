@@ -268,9 +268,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSMe
         doc.deletePages(sidebar.selectedPages)
     }
 
-    /// Only a selection the sidebar shows is deleted.
+    /// Only while the sidebar is shown and holds focus: the selection follows the page in view, so
+    /// ⌫ elsewhere would delete the page being read.
     private var canDeletePages: Bool {
-        guard !sidebar.isHidden, let doc = document as? PDFFileDocument, doc.editingUnavailableReason == nil,
+        guard !sidebar.isHidden, sidebar.hasFocus, let doc = document as? PDFFileDocument, doc.editingUnavailableReason == nil,
               let pdf = doc.pdf else { return false }
         return PageEditing.canDelete(selected: sidebar.selectedPages.count, of: pdf.pageCount)
     }
@@ -487,8 +488,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSMe
             item.title = sidebar.isHidden ? "Show Thumbnails" : "Hide Thumbnails"
             return true
         case #selector(deletePages(_:)):
-            // ⌫ while typing (the find field) deletes text, never pages.
-            return canDeletePages && !(window?.firstResponder is NSText)
+            return canDeletePages
         case #selector(zoomIn(_:)):
             return viewable && pdfView.canZoomIn
         case #selector(zoomOut(_:)):

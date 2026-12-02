@@ -2,13 +2,13 @@ import Foundation
 
 /// What a drop on a window's page sidebar does.
 public enum PageDrop {
-    /// Pages dragged from a roneo sidebar: an identifier for the source document and its
-    /// zero-based page indices.
+    /// Pages dragged from a roneo sidebar: the source document's identifier, unique across
+    /// launches, and its zero-based page indices.
     public struct Pages: Codable, Equatable, Sendable {
-        public let document: Int
+        public let document: UUID
         public let pages: [Int]
 
-        public init(document: Int, pages: IndexSet) {
+        public init(document: UUID, pages: IndexSet) {
             self.document = document
             self.pages = Array(pages)
         }
@@ -24,12 +24,26 @@ public enum PageDrop {
         public var indexSet: IndexSet { IndexSet(pages) }
     }
 
+    /// A dropped file, as it opened.
+    public struct File: Equatable, Sendable {
+        public let isPDF: Bool
+        /// Needs a password to open.
+        public let isLocked: Bool
+        /// Its permissions allow taking pages out of it.
+        public let allowsAssembly: Bool
+
+        public init(isPDF: Bool, isLocked: Bool, allowsAssembly: Bool) {
+            self.isPDF = isPDF
+            self.isLocked = isLocked
+            self.allowsAssembly = allowsAssembly
+        }
+    }
+
     /// What was dragged in.
     public enum Source: Equatable, Sendable {
         case pages(Pages)
-        /// File URLs; `allOpenUnlocked` is true when every one is a PDF that opens without a
-        /// password.
-        case files(allOpenUnlocked: Bool)
+        /// File URLs, in pasteboard order.
+        case files([File])
         case other
     }
 
@@ -43,14 +57,16 @@ public enum PageDrop {
     }
 
     /// The action for dropping `source` on the sidebar of `document`, or nil when the drop is
-    /// refused.
-    public static func action(for source: Source, into document: Int, editingAvailable: Bool) -> Action? {
+    /// refused. Files insert only when every one is a PDF that opens without a password and
+    /// allows page changes, the same permission that lets its pages be dragged out of a window.
+    public static func action(for source: Source, into document: UUID, editingAvailable: Bool) -> Action? {
         guard editingAvailable else { return nil }
         switch source {
         case .pages(let pages):
             return pages.document == document ? .move(pages.indexSet) : .copy(pages)
-        case .files(let allOpenUnlocked):
-            return allOpenUnlocked ? .insertFiles : nil
+        case .files(let files):
+            let insertable = !files.isEmpty && files.allSatisfy { $0.isPDF && !$0.isLocked && $0.allowsAssembly }
+            return insertable ? .insertFiles : nil
         case .other:
             return nil
         }

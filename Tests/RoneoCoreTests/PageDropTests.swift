@@ -2,7 +2,8 @@ import XCTest
 @testable import RoneoCore
 
 final class PageDropTests: XCTestCase {
-    private let own = 7, other = 9
+    private let own = UUID(), other = UUID()
+    private let insertable = PageDrop.File(isPDF: true, isLocked: false, allowsAssembly: true)
 
     func testOwnPagesMove() {
         let pages = PageDrop.Pages(document: own, pages: [1, 3])
@@ -14,9 +15,21 @@ final class PageDropTests: XCTestCase {
         XCTAssertEqual(PageDrop.action(for: .pages(pages), into: own, editingAvailable: true), .copy(pages))
     }
 
-    func testFilesInsertOnlyWhenEveryOneOpensUnlocked() {
-        XCTAssertEqual(PageDrop.action(for: .files(allOpenUnlocked: true), into: own, editingAvailable: true), .insertFiles)
-        XCTAssertNil(PageDrop.action(for: .files(allOpenUnlocked: false), into: own, editingAvailable: true))
+    func testPDFFilesThatAllowPageChangesInsert() {
+        XCTAssertEqual(PageDrop.action(for: .files([insertable, insertable]), into: own, editingAvailable: true),
+                       .insertFiles)
+    }
+
+    func testFilesAreRefusedUnlessEveryOneIsInsertable() {
+        let refused = [
+            PageDrop.File(isPDF: false, isLocked: false, allowsAssembly: false),
+            PageDrop.File(isPDF: true, isLocked: true, allowsAssembly: true),
+            PageDrop.File(isPDF: true, isLocked: false, allowsAssembly: false),
+        ]
+        for file in refused {
+            XCTAssertNil(PageDrop.action(for: .files([insertable, file]), into: own, editingAvailable: true), "\(file)")
+        }
+        XCTAssertNil(PageDrop.action(for: .files([]), into: own, editingAvailable: true))
     }
 
     func testOtherDragsAreRefused() {
@@ -26,7 +39,7 @@ final class PageDropTests: XCTestCase {
     func testNothingIsAcceptedWhenEditingIsUnavailable() {
         let sources: [PageDrop.Source] = [
             .pages(.init(document: own, pages: [0])), .pages(.init(document: other, pages: [0])),
-            .files(allOpenUnlocked: true),
+            .files([insertable]),
         ]
         for source in sources {
             XCTAssertNil(PageDrop.action(for: source, into: own, editingAvailable: false))

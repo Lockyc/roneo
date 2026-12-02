@@ -48,6 +48,13 @@ final class PageSidebar: NSView, NSCollectionViewDataSource, NSCollectionViewDel
     private let dropReader = PageDropReader()
     /// The selected page objects when the pages began to change, reselected wherever they land.
     private var selectionBeforeEdit: [PDFPage] = []
+    /// The pages in their order when the pages began to change.
+    private var orderBeforeEdit: [PDFPage] = []
+    /// Pages whose thumbnail was being drawn when they moved; that drawing is discarded.
+    private var staleRenders = Set<ObjectIdentifier>()
+
+    /// The sidebar holds keyboard focus, so ⌫ and Edit → Delete act on its selection.
+    var hasFocus: Bool { window?.firstResponder === collection }
 
     /// The document shown, which the sidebar lists.
     private var pages: PDFDocument? { pdfView?.document }
@@ -96,17 +103,34 @@ final class PageSidebar: NSView, NSCollectionViewDataSource, NSCollectionViewDel
     func pagesWillChange() {
         guard let pages else { return }
         selectionBeforeEdit = selectedPages.compactMap { pages.page(at: $0) }
+        orderBeforeEdit = (0..<pages.pageCount).compactMap { pages.page(at: $0) }
     }
 
-    /// Called after the document's pages change: re-lists them and reselects the selected pages
-    /// that are still there.
+    /// Called after the document's pages change: re-lists them, redraws the thumbnails of pages
+    /// that moved or came back, and reselects the selected pages that are still there.
     func pagesDidChange() {
+        if let pages {
+            let before = Dictionary(orderBeforeEdit.enumerated().map { (ObjectIdentifier($1), $0) },
+                                    uniquingKeysWith: { first, _ in first })
+            for index in 0..<pages.pageCount {
+                guard let page = pages.page(at: index), before[ObjectIdentifier(page)] != index else { continue }
+                forgetThumbnail(of: page)
+            }
+        }
         collection.toolTip = document?.editingUnavailableReason
         collection.reloadData()
         if let pages {
             selectedPages = IndexSet(selectionBeforeEdit.map { pages.index(for: $0) }.filter { $0 != NSNotFound })
         }
         selectionBeforeEdit = []
+        orderBeforeEdit = []
+    }
+
+    /// A page is briefly outside its document while it moves, and draws blank then; a thumbnail
+    /// cached or being drawn across an edit is drawn again.
+    private func forgetThumbnail(of page: PDFPage) {
+        thumbnails.removeObject(forKey: page)
+        if rendering.contains(ObjectIdentifier(page)) { staleRenders.insert(ObjectIdentifier(page)) }
     }
 
     /// With at most one page selected, selects the page in view and scrolls it into sight.
@@ -150,10 +174,12 @@ final class PageSidebar: NSView, NSCollectionViewDataSource, NSCollectionViewDel
             let image = UncheckedImage(image: drawn.page.thumbnail(of: Self.thumbnailSize, for: .cropBox))
             DispatchQueue.main.async {
                 guard let self else { return }
-                self.rendering.remove(ObjectIdentifier(drawn.page))
-                self.thumbnails.setObject(image.image, forKey: drawn.page)
+                let id = ObjectIdentifier(drawn.page)
+                self.rendering.remove(id)
+                let stale = self.staleRenders.remove(id) != nil
+                if !stale { self.thumbnails.setObject(image.image, forKey: drawn.page) }
                 for case let item as PageItem in self.collection.visibleItems() where item.page === drawn.page {
-                    item.thumbnail.image = image.image
+                    item.thumbnail.image = stale ? self.thumbnail(for: drawn.page) : image.image
                 }
             }
         }
@@ -214,12 +240,7 @@ final class PageSidebar: NSView, NSCollectionViewDataSource, NSCollectionViewDel
             guard let source = PageDrag.document(identifiedBy: copied.document)?.pdf else { return false }
             document.insertPages(from: source, pages: copied.indexSet, atGap: gap)
         case .insertFiles:
-            var next = gap
-            for file in dropReader.read(info).files {
-                let count = pdf.pageCount
-                document.insertPages(from: file, pages: IndexSet(integersIn: 0..<file.pageCount), atGap: next)
-                next += pdf.pageCount - count
-            }
+            document.insertPages(from: dropReader.read(info).files, atGap: gap)
         }
         selectedPages = IndexSet(integersIn: gap..<(gap + pdf.pageCount - before))
         return true
@@ -228,7 +249,7 @@ final class PageSidebar: NSView, NSCollectionViewDataSource, NSCollectionViewDel
     /// What dropping `info` does, or nil when the drop is refused.
     private func dropAction(for info: NSDraggingInfo) -> PageDrop.Action? {
         guard let document, pages != nil else { return nil }
-        let action = PageDrop.action(for: dropReader.read(info).source, into: PageDrag.identifier(of: document),
+        let action = PageDrop.action(for: dropReader.read(info).source, into: document.dragIdentifier,
                                      editingAvailable: document.editingUnavailableReason == nil)
         if case .copy(let copied) = action, PageDrag.document(identifiedBy: copied.document)?.pdf == nil {
             return nil

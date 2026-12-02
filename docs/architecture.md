@@ -54,10 +54,10 @@ Find (⌘F, ⌘G), page up and down, and go-to-page (⌥⌘G).
 The sidebar (`PageSidebar`) lists one thumbnail per page with its label beneath, in a single column. Click selects and shows a page; ⌘-click and ⇧-click select several. With one page selected, the selection follows the page in view.
 
 - Reorder: drag the selected thumbnails within the sidebar; an insertion line shows the gap (`PageOrder.move`).
-- Delete: ⌫ in the sidebar or Edit → Delete. Deleting every page is refused (`PageEditing.canDelete`), and the view keeps the nearest surviving page (`PageEditing.indexAfterDelete`).
-- Drag out: to the Finder or any app taking files writes one new PDF of the selected pages in document order, named by `ExtractName` (`<doc> (page 3).pdf`, `<doc> (pages 3–4).pdf`, `<doc> (pages 1–3, 5).pdf`; a taken name gets ` 2`, ` 3`… before `.pdf`).
+- Delete: ⌫ or Edit → Delete while the sidebar has focus. Deleting every page is refused (`PageEditing.canDelete`), and the view keeps the nearest surviving page (`PageEditing.indexAfterDelete`).
+- Drag out: to the Finder or any app taking files writes one new PDF of the selected pages in document order, named by `ExtractName` (`<doc> (page 3).pdf`, `<doc> (pages 3–4).pdf`, `<doc> (pages 1–3, 5).pdf`). The receiving app picks the folder and sets the name apart from a file already there.
 - Drag between roneo windows copies the pages into the target at the drop gap; a drag within one window moves them.
-- Drop from the Finder: a PDF dropped on the sidebar inserts all its pages at the gap. A password-protected PDF or a non-PDF is refused (`PageDrop.action`).
+- Drop from the Finder: a PDF dropped on the sidebar inserts all its pages at the gap. A password-protected PDF, one that forbids page changes, or a non-PDF is refused (`PageDrop.action`).
 - Undo and redo go through the document's undo manager: "Move Page(s)", "Delete Page(s)", "Insert Page(s)". Pages are moved, not copied, within a document (`PageCopy.reorder`), so annotations survive.
 - Saving: page edits autosave in place, as Preview does (`autosavesInPlace`). File gains Duplicate (⇧⌘S), Rename…, Move To… and Revert To ▸ (Browse All Versions…), the `NSDocument` standard actions.
 - When editing is unavailable (`PageEditing.reason`), the sidebar stays, every editing affordance is disabled, nothing is dropped, and the sidebar's tooltip gives the reason: the PDF forbids document assembly ("This PDF doesn't allow page changes"), or it is encrypted ("roneo can't save page changes to an encrypted PDF": a write would strip the encryption), or the window is blank ("Open a PDF to change its pages"). Drag out is unavailable only when the PDF forbids assembly (`PageEditing.dragOutReason`).
