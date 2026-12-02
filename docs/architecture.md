@@ -41,7 +41,7 @@ The sidebar (`PageSidebar`) lists one thumbnail per page with its label beneath,
 - Drag between roneo windows copies the pages into the target at the drop gap; a drag within one window moves them.
 - Drop from the Finder: a PDF dropped on the sidebar inserts all its pages at the gap. A password-protected PDF, one that forbids page changes, or a non-PDF is refused (`PageDrop.action`).
 - Undo and redo go through the document's undo manager: "Move Page(s)", "Delete Page(s)", "Insert Page(s)". Pages are moved, not copied, within a document (`PageCopy.reorder`).
-- Saving: page edits autosave in place, as Preview does (`autosavesInPlace`). File gains Duplicate (⇧⌘S), Rename…, Move To… and Revert To ▸ (Browse All Versions…), the `NSDocument` standard actions.
+- Saving: page edits autosave in place, as Preview does (`autosavesInPlace`). File gains Duplicate (⇧⌘S), Rename…, Move To… and Revert To ▸ (Last Saved, Browse All Versions…), the `NSDocument` standard actions.
 - When editing is unavailable (`PageEditing.reason`), the sidebar stays, every editing affordance is disabled, nothing is dropped, and the sidebar's tooltip gives the reason: the PDF forbids document assembly ("This PDF doesn't allow page changes"), or it is encrypted ("roneo can't save page changes to an encrypted PDF"), or the window is blank ("Open a PDF to change its pages"). Drag out is unavailable only when the PDF forbids assembly (`PageEditing.dragOutReason`).
 - Print sends the document as edited (`PDFFileDocument.printData`) once pages have changed, and the bytes last read or written before that; pages are never re-rendered, so 100% stays exact.
 
