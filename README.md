@@ -24,7 +24,7 @@ Needs macOS 27 or later. The installer downloads the latest release, checks that
 notarized, and installs `/Applications/roneo.app`. roneo then updates itself (**roneo → Check for
 Updates…** checks now).
 
-To build from source you need Xcode's Swift toolchain and [`just`](https://github.com/casey/just):
+To build from source you need Xcode's Swift toolchain and [`just`](https://github.com/casey/just); `just fixtures` also needs [`qpdf`](https://qpdf.sourceforge.io):
 
 ```bash
 git clone https://github.com/lockyc/roneo && cd roneo
@@ -33,10 +33,11 @@ just run      # build and launch build/roneo.app
 
 ## Features
 
-- **Viewer.** Continuous scroll, a thumbnail sidebar (⌥⌘2), zoom, Find (⌘F), go to page (⌥⌘G).
+- **Viewer.** Continuous scroll, a page sidebar (⌥⌘2), zoom, Find (⌘F), go to page (⌥⌘G).
   The view reloads when the file changes on disk, so a regenerated PDF reprints without
   reopening. Windows reopen where you left them. **roneo → Make roneo the default PDF viewer**
   sets it as the app PDFs open in.
+- **Page editing.** In the sidebar, drag pages to reorder them, ⌫ deletes the selection, and dragging out to the Finder makes a new PDF of the selected pages. Drag between roneo windows copies pages; drop a PDF from the Finder to insert its pages. Undo works, and edits autosave in place. A PDF that forbids page changes, or an encrypted one, stays view-only with the reason as the sidebar's tooltip.
 - **The print bar.** Always visible across the top of the window: Printer, Paper, Type and Tray
   as the printer offers them, then Pages (All, Current or a Range), Sides (Single or Double),
   Scale (100% or Fit) and Colour or Grey, with Copies above Print. Every new window starts from the same defaults: the system
