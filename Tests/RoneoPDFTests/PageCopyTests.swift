@@ -93,7 +93,7 @@ final class PageCopyTests: XCTestCase {
         for index in 0..<5 { XCTAssertTrue(doc.page(at: index) === pages[4 - index]) }
     }
 
-    func testInsertCopiesAtGap()throws {
+    func testInsertCopiesAtGap() throws {
         let doc = try makeDoc(3)
         let source = try makeDoc(2)
         let added = try PageCopy.insert(source, pages: [0], into: doc, at: 1)
