@@ -36,13 +36,7 @@ public enum PrintableFile {
             return url
         }
         guard let password, doc.unlock(withPassword: password) else { throw CocoaError(.fileReadNoPermission) }
-        let plain = PDFDocument()
-        for index in 0..<doc.pageCount {
-            guard let page = doc.page(at: index)?.copy() as? PDFPage else {
-                throw CocoaError(.fileWriteUnknown)
-            }
-            plain.insert(page, at: index)
-        }
+        let plain = try PageCopy.document(doc, pages: IndexSet(0..<doc.pageCount))
         guard plain.write(to: url) else {
             throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: url.path])
         }
