@@ -103,6 +103,20 @@ import RoneoPDF
                        completionHandler: completionHandler)
     }
 
+    /// Close and quit wait while the "changed on disk" sheet is up: its question is answered first,
+    /// so NSDocument's own changed-file alert never stacks on it.
+    override func canClose(withDelegate delegate: Any, shouldClose shouldCloseSelector: Selector?,
+                           contextInfo: UnsafeMutableRawPointer?) {
+        guard reloadSheetIsUp else {
+            super.canClose(withDelegate: delegate, shouldClose: shouldCloseSelector, contextInfo: contextInfo)
+            return
+        }
+        guard let shouldCloseSelector, let target = delegate as? NSObject else { return }
+        typealias ShouldClose = @convention(c) (NSObject, Selector, NSDocument, Bool, UnsafeMutableRawPointer?) -> Void
+        let answer = unsafeBitCast(target.method(for: shouldCloseSelector), to: ShouldClose.self)
+        answer(target, shouldCloseSelector, self, false, contextInfo)
+    }
+
     /// A blank window has nothing to duplicate, rename, move or revert.
     override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
         switch item.action {
