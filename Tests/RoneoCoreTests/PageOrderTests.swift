@@ -13,9 +13,4 @@ final class PageOrderTests: XCTestCase {
     func testInverse() {
         XCTAssertEqual(PageOrder.inverse([1, 2, 0, 3]), [2, 0, 1, 3])
     }
-
-    func testIndexAfterMove() {
-        XCTAssertEqual(PageOrder.indexAfterMove(0, order: [1, 2, 0, 3]), 2)
-        XCTAssertEqual(PageOrder.indexAfterMove(3, order: [1, 2, 0, 3]), 3)
-    }
 }

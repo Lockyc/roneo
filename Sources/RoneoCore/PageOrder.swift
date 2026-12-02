@@ -18,9 +18,4 @@ public enum PageOrder {
         for (newIndex, oldIndex) in order.enumerated() { result[oldIndex] = newIndex }
         return result
     }
-
-    /// Where the page at `index` before the move sits after it.
-    public static func indexAfterMove(_ index: Int, order: [Int]) -> Int {
-        order.firstIndex(of: index) ?? index
-    }
 }

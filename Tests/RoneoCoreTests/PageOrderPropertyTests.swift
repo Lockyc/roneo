@@ -51,9 +51,6 @@ struct PageOrderPropertyTests {
             let moved = order.map { original[$0] }
             let back = PageOrder.inverse(order).map { moved[$0] }
             #expect(back == original)
-            for index in 0..<input.count {
-                #expect(order[PageOrder.indexAfterMove(index, order: order)] == index)
-            }
         }
     }
 }
