@@ -193,8 +193,8 @@ final class PrintController: NSObject, NSTextFieldDelegate {
     /// The document's PDF, which exists (locked or not) before the view shows it.
     private var pdf: PDFDocument? { document?.pdf }
 
-    /// Why Print is unavailable now, or nil when Print sends the job.
-    private var blockReason: String? {
+    /// Why Print is unavailable now, or nil when Print sends the job; also File → Print's tooltip.
+    var blockReason: String? {
         state.blockReason(document: pdf.map { pdf in
             BarState.Document(
                 pdf: .init(pageCount: pdf.pageCount, isLocked: pdf.isLocked,

@@ -34,4 +34,25 @@ final class PageEditingTests: XCTestCase {
         XCTAssertEqual(PageEditing.indexAfterDelete(5, deleted: [4, 5], count: 6), 3)
         XCTAssertEqual(PageEditing.indexAfterDelete(4, deleted: [1, 4, 5], count: 6), 2)
     }
+
+    /// Edit → Delete's tooltip: editing's own reason first, then where the pages are selected,
+    /// then the last page.
+    func testDeleteReasons() {
+        let notAllowed = "This PDF doesn't allow page changes"
+        XCTAssertEqual(PageEditing.deleteReason(editing: notAllowed, sidebarFocused: true, selected: 1, of: 3), notAllowed)
+        XCTAssertEqual(PageEditing.deleteReason(editing: nil, sidebarFocused: false, selected: 1, of: 3),
+                       "Select pages in the sidebar to delete them")
+        XCTAssertEqual(PageEditing.deleteReason(editing: nil, sidebarFocused: true, selected: 0, of: 3),
+                       "Select pages in the sidebar to delete them")
+        XCTAssertEqual(PageEditing.deleteReason(editing: nil, sidebarFocused: true, selected: 3, of: 3),
+                       "A PDF keeps at least one page")
+        XCTAssertNil(PageEditing.deleteReason(editing: nil, sidebarFocused: true, selected: 2, of: 3))
+    }
+
+    func testViewerReasons() {
+        XCTAssertEqual(ViewerMenu.reason(hasPDF: false, isLocked: false, pageCount: 0), "No PDF open")
+        XCTAssertEqual(ViewerMenu.reason(hasPDF: true, isLocked: true, pageCount: 4), "Unlock the PDF first")
+        XCTAssertEqual(ViewerMenu.reason(hasPDF: true, isLocked: false, pageCount: 0), "This PDF has no pages")
+        XCTAssertNil(ViewerMenu.reason(hasPDF: true, isLocked: false, pageCount: 4))
+    }
 }

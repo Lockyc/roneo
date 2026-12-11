@@ -270,10 +270,14 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSMe
 
     /// Only while the sidebar is shown and holds focus: the selection follows the page in view, so
     /// ⌫ elsewhere would delete the page being read.
-    private var canDeletePages: Bool {
-        guard !sidebar.isHidden, sidebar.hasFocus, let doc = document as? PDFFileDocument, doc.editingUnavailableReason == nil,
-              let pdf = doc.pdf else { return false }
-        return PageEditing.canDelete(selected: sidebar.selectedPages.count, of: pdf.pageCount)
+    private var canDeletePages: Bool { deleteReason == nil }
+
+    /// Why Edit → Delete is unavailable (`PageEditing.deleteReason`), or nil when it acts.
+    private var deleteReason: String? {
+        guard let doc = document as? PDFFileDocument else { return BarState.noPDF }
+        return PageEditing.deleteReason(
+            editing: doc.editingUnavailableReason, sidebarFocused: !sidebar.isHidden && sidebar.hasFocus,
+            selected: sidebar.selectedPages.count, of: doc.pdf?.pageCount ?? 0)
     }
 
     // MARK: View menu
@@ -481,27 +485,37 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSMe
 
     // MARK: Validation
 
+    /// Each item is enabled or disabled with its reason as the tooltip.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        let viewable = pdfView.document.map { !$0.isLocked && $0.pageCount > 0 } ?? false
+        let reason = unavailableReason(item)
+        item.toolTip = reason
+        return reason == nil
+    }
+
+    /// Why `item` is unavailable now, or nil when it acts.
+    private func unavailableReason(_ item: NSMenuItem) -> String? {
+        let doc = pdfView.document
+        let viewer = ViewerMenu.reason(hasPDF: doc != nil, isLocked: doc?.isLocked == true,
+                                       pageCount: doc?.pageCount ?? 0)
         switch item.action {
         case #selector(toggleThumbnails(_:)):
             item.title = sidebar.isHidden ? "Show Thumbnails" : "Hide Thumbnails"
-            return true
+            return nil
         case #selector(deletePages(_:)):
-            return canDeletePages
+            return deleteReason
         case #selector(zoomIn(_:)):
-            return viewable && pdfView.canZoomIn
+            return viewer ?? (pdfView.canZoomIn ? nil : ViewerMenu.atLargest)
         case #selector(zoomOut(_:)):
-            return viewable && pdfView.canZoomOut
+            return viewer ?? (pdfView.canZoomOut ? nil : ViewerMenu.atSmallest)
         case #selector(actualSize(_:)), #selector(zoomToFitWidth(_:)), #selector(goToPage(_:)),
              #selector(showFind(_:)), #selector(findNext(_:)), #selector(findPrevious(_:)):
-            return viewable
+            return viewer
         case #selector(printFromBar(_:)):
-            return printController?.canPrint == true
+            return printController?.blockReason ?? (printController == nil ? BarState.noPDF : nil)
         case #selector(printWithSystemDialog(_:)):
-            return viewable && pdfView.document?.allowsPrinting == true
+            return viewer ?? (doc?.allowsPrinting == true ? nil : Preflight.noPrinting)
         default:
-            return true
+            return nil
         }
     }
 }

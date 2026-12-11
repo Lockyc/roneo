@@ -22,6 +22,17 @@ public enum PageEditing {
         selected > 0 && selected < count
     }
 
+    /// Why Edit → Delete is unavailable, or nil when it deletes the selected pages: editing is
+    /// unavailable (`editing`, from `reason`), the sidebar isn't where the pages are selected, or
+    /// the selection is every page.
+    public static func deleteReason(editing: String?, sidebarFocused: Bool, selected: Int,
+                                    of count: Int) -> String? {
+        if let editing { return editing }
+        if !sidebarFocused || selected == 0 { return "Select pages in the sidebar to delete them" }
+        if !canDelete(selected: selected, of: count) { return "A PDF keeps at least one page" }
+        return nil
+    }
+
     /// The index, after `deleted` are removed from `count` pages, of the page to keep in view when
     /// page `index` was in view: that page itself, or when it was deleted the next surviving page,
     /// or the last surviving one before it.
