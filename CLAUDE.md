@@ -47,6 +47,7 @@ print path. Deferred work is in [docs/FOLLOWUPS.md](docs/FOLLOWUPS.md).
   (`RONEO_PERF=1`, see `FirstDrawTimer`).
 - **Agents: never bring roneo to the front.** Launch only with `open -g -j -a <app> <file>`, look
   with `winshot`, and never send a print job.
+- Every release reads `docs/release-queue.md` first and runs each entry it makes due.
 - Branches: `main` + `dev`. Work lands on `dev`; a release fast-forwards `main` from `dev`
   (`git merge --ff-only dev`). Docs-only changes may land on `main` and are forward-merged into
   `dev` immediately.
