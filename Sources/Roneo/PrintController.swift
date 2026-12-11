@@ -1,4 +1,5 @@
 import AppKit
+import OSLog
 import PDFKit
 import RoneoCore
 import RoneoPDF
@@ -29,6 +30,9 @@ final class PrintController: NSObject, NSTextFieldDelegate {
     static let noPDF = BarState.noPDF
     private static let pollInterval: TimeInterval = 1
     private static let pollLimit: TimeInterval = 120
+    /// Every job sent and every way a job or a printer query fails, since the bar's status is
+    /// overwritten by the next print.
+    static let log = Logger(subsystem: "com.lockyc.roneo", category: "print")
 
     /// Installs the bar in `window`'s bar container in its loading state and starts loading the
     /// printers in the background.
@@ -93,7 +97,11 @@ final class PrintController: NSObject, NSTextFieldDelegate {
         guard case .loadOptions(let printer) = choice else { return }
         let cups = self.cups
         queue.async { [weak self] in
-            let caps = try? cups.capabilities(for: printer)
+            let caps: PrinterCapabilities?
+            do { caps = try cups.capabilities(for: printer) } catch {
+                Self.log.error("capabilities of \(printer, privacy: .public) unreadable: \(String(describing: error), privacy: .public)")
+                caps = nil
+            }
             DispatchQueue.main.async {
                 guard let self else { return }
                 if let status = self.state.optionsLoaded(printer, caps) { self.show(status) }
@@ -232,9 +240,14 @@ final class PrintController: NSObject, NSTextFieldDelegate {
                 // never touched here.
                 let file = try PrintableFile.write(data, password: password, scratch: Scratch.app.directory)
                 defer { try? FileManager.default.removeItem(at: file) }
-                return try submitter.submit(JobBuilder.lpArguments(
+                let args = JobBuilder.lpArguments(
                     settings: settings, file: file, title: title, currentPage: currentPage,
-                    pageCount: pageCount, firstPageLandscape: landscape))
+                    pageCount: pageCount, firstPageLandscape: landscape)
+                let id = try submitter.submit(args)
+                // The options, never the title or path after them, which name the document.
+                let options = args.prefix { $0 != "-t" }
+                Self.log.info("sent job \(id, privacy: .public) to \(settings.printer, privacy: .public): \(options.joined(separator: " "), privacy: .public)")
+                return id
             }
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -244,9 +257,11 @@ final class PrintController: NSObject, NSTextFieldDelegate {
                     self.show(sent, generation: generation)
                     self.poll(id: id, printer: settings.printer, generation: generation)
                 case .failure(let error as CommandTimedOut):
+                    Self.log.error("\(error.command, privacy: .public) gave no answer in \(error.seconds)s")
                     // lp may have queued the job before it stopped answering.
                     self.show("No answer from \(error.command); check the printer's queue before printing again")
                 case .failure(let error):
+                    Self.log.error("print failed: \(String(describing: error), privacy: .public)")
                     self.show(JobState.failed(Self.describe(error)).text)
                 }
                 self.render()
@@ -263,7 +278,10 @@ final class PrintController: NSObject, NSTextFieldDelegate {
             while Date() < deadline {
                 Thread.sleep(forTimeInterval: Self.pollInterval)
                 let state: JobState?
-                do { state = try cups.jobState(id: id, printer: printer) } catch { state = nil }
+                do { state = try cups.jobState(id: id, printer: printer) } catch {
+                    Self.log.error("state of job \(id, privacy: .public) unreadable: \(String(describing: error), privacy: .public)")
+                    state = nil
+                }
                 var stop = false
                 DispatchQueue.main.sync {
                     guard let self, self.jobGeneration == generation else { stop = true; return }

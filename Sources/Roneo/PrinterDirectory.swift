@@ -34,11 +34,20 @@ final class PrinterDirectory {
                 let first = list.defaultName.flatMap { list.names.contains($0) ? $0 : nil } ?? list.names.first
                 let descriptions = Dictionary(uniqueKeysWithValues: list.names.map { ($0, cups.description(of: $0)) })
                 return Printers(names: list.names, descriptions: descriptions, first: first,
-                                caps: first.flatMap { try? cups.capabilities(for: $0) })
+                                caps: first.flatMap { printer in
+                                    do { return try cups.capabilities(for: printer) } catch {
+                                        PrintController.log.error("capabilities of \(printer, privacy: .public) unreadable: \(String(describing: error), privacy: .public)")
+                                        return nil
+                                    }
+                                })
             }
             DispatchQueue.main.async {
                 guard let self else { return }
-                if case .success(let printers) = result { self.loaded = (printers, Date()) }
+                switch result {
+                case .success(let printers): self.loaded = (printers, Date())
+                case .failure(let error):
+                    PrintController.log.error("printer list unreadable: \(String(describing: error), privacy: .public)")
+                }
                 let callers = self.waiting
                 self.waiting = []
                 callers.forEach { $0(result) }
