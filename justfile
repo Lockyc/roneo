@@ -72,7 +72,7 @@ install: bundle quit
     rm -rf /Applications/roneo.app
     cp -R {{app}} /Applications/roneo.app
     @# records the commit this build came from (with -dirty for uncommitted changes), so an installer can tell whether a release is newer before replacing it
-    xattr -w com.lockyc.build-commit "$(git rev-parse HEAD)$(git status --porcelain | grep -q . && echo -dirty)" /Applications/roneo.app
+    xattr -w com.lockyc.build-commit "$(git rev-parse HEAD)$([ -n "$(git status --porcelain)" ] && echo -dirty)" /Applications/roneo.app
     @just launch /Applications/roneo.app
 
 # Quits any running Roneo, force-killing one still alive after 3s.
