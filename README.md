@@ -52,7 +52,7 @@ just run      # build and launch build/roneo.app
 
 ## Limits
 
-- No editing, annotation or merging: roneo views and prints.
+- No annotation or form filling: roneo edits pages, never what is on them.
 - No tabs; each PDF has its own window.
 - Print settings are never remembered: a new window starts from the defaults.
 - The bar offers the selected printer's options as CUPS reports them. A control the printer lacks
