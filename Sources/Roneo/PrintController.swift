@@ -167,12 +167,9 @@ final class PrintController: NSObject, NSTextFieldDelegate {
             rangeText = field.stringValue
             settings?.pages = .range(rangeText)
         } else if field === bar.copies {
-            let text = field.stringValue.trimmingCharacters(in: .whitespaces)
-            var copies = text.allSatisfy(\.isASCII) ? Int(text) ?? 0 : 0
-            if copies > Int(bar.copiesStepper.maxValue) {
-                copies = Int(bar.copiesStepper.maxValue)
-                field.stringValue = "\(copies)"
-            }
+            let max = Int(bar.copiesStepper.maxValue)
+            let copies = Copies.parse(field.stringValue, max: max)
+            if copies == max { field.stringValue = "\(copies)" }
             settings?.copies = copies
         }
         render()
@@ -180,9 +177,10 @@ final class PrintController: NSObject, NSTextFieldDelegate {
 
     /// Copies left empty or zero becomes 1, so the field and the stepper agree on what Print sends.
     func controlTextDidEndEditing(_ note: Notification) {
-        guard note.object as? NSTextField === bar.copies, let copies = settings?.copies, copies < 1 else { return }
-        settings?.copies = 1
-        bar.copies.stringValue = "1"
+        guard note.object as? NSTextField === bar.copies, let copies = settings?.copies,
+              Copies.settled(copies) != copies else { return }
+        settings?.copies = Copies.settled(copies)
+        bar.copies.stringValue = "\(Copies.settled(copies))"
         render()
     }
 
@@ -222,8 +220,7 @@ final class PrintController: NSObject, NSTextFieldDelegate {
         }
         let pageCount = pdf.pageCount
         let currentPage = windowController.currentPageIndex + 1
-        let sent: JobState = settings.pages == .current
-            ? .sentPage(currentPage) : .sent(pages: settings.pages.pageCount(of: pageCount) ?? 0)
+        let sent = JobState.sent(for: settings.pages, currentPage: currentPage, pageCount: pageCount)
         let landscape = PDFFacts.firstPageIsLandscape(pdf)
         let password = document?.password
         let title = document?.displayName ?? "roneo"
@@ -258,8 +255,7 @@ final class PrintController: NSObject, NSTextFieldDelegate {
                     self.poll(id: id, printer: settings.printer, generation: generation)
                 case .failure(let error as CommandTimedOut):
                     Self.log.error("\(error.command, privacy: .public) gave no answer in \(error.seconds)s")
-                    // lp may have queued the job before it stopped answering.
-                    self.show("No answer from \(error.command); check the printer's queue before printing again")
+                    self.show(JobState.noAnswer(from: error.command))
                 case .failure(let error):
                     Self.log.error("print failed: \(String(describing: error), privacy: .public)")
                     self.show(JobState.failed(Self.describe(error)).text)
