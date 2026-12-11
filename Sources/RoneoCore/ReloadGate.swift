@@ -15,6 +15,16 @@ public struct ReloadGate<View> {
     public private(set) var isWaiting = false
     /// The view from before the current burst of changes.
     public private(set) var preReloadView: View?
+    /// True while the user is asked whether to keep their edits or reload (`.askBeforeReload`).
+    public private(set) var isAsking = false
+
+    /// Whether a periodic autosave may run: not while the file is settling or the question is up,
+    /// so NSDocument's own changed-file alert never competes with it. A close or quit's autosave
+    /// isn't implicitly cancellable and runs regardless.
+    public var allowsImplicitAutosave: Bool { !isAsking && !isWaiting }
+
+    /// Whether close and quit may go ahead: not while the question is up, so it is answered first.
+    public var allowsClose: Bool { !isAsking }
     /// The file's size when the wait last started.
     private var sizeAtChange: Int?
 
@@ -59,6 +69,19 @@ public struct ReloadGate<View> {
             return .wait
         }
         return hasUnsavedEdits ? .askBeforeReload : .reload
+    }
+
+    /// The question is about to go up. Returns false when it already is, so a further change while
+    /// asking never stacks a second one.
+    public mutating func beganAsking() -> Bool {
+        guard !isAsking else { return false }
+        isAsking = true
+        return true
+    }
+
+    /// The user answered the question.
+    public mutating func answered() {
+        isAsking = false
     }
 
     /// The view to restore now that a reload is shown; the gate forgets it.

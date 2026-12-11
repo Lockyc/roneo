@@ -110,4 +110,32 @@ final class ReloadGateTests: XCTestCase {
         XCTAssertTrue(gate.changed(stamp: s2, size: 120, view: "page 2"))
         XCTAssertEqual(gate.preReloadView, "page 2")
     }
+
+    /// While the file settles, a periodic autosave is held, and close is not.
+    func testSettlingHoldsAutosaveButNotClose() {
+        var gate = readGate()
+        XCTAssertTrue(gate.changed(stamp: s2, size: 120, view: "page 4"))
+        XCTAssertFalse(gate.allowsImplicitAutosave)
+        XCTAssertTrue(gate.allowsClose)
+    }
+
+    /// While the user is asked about unsaved edits, autosave and close both wait for the answer,
+    /// and a further change can't stack a second question.
+    func testAskingHoldsAutosaveAndCloseUntilAnswered() {
+        var gate = readGate()
+        XCTAssertTrue(gate.changed(stamp: s2, size: 120, view: "page 4"))
+        XCTAssertEqual(gate.settled(size: 120, hasUnsavedEdits: true), .askBeforeReload)
+        XCTAssertTrue(gate.beganAsking())
+        XCTAssertFalse(gate.allowsImplicitAutosave)
+        XCTAssertFalse(gate.allowsClose)
+
+        let s3 = FileStamp(fileNumber: 7, size: 140, modified: Date(timeIntervalSince1970: 3_000))
+        XCTAssertTrue(gate.changed(stamp: s3, size: 140, view: "page 4"))
+        XCTAssertEqual(gate.settled(size: 140, hasUnsavedEdits: true), .askBeforeReload)
+        XCTAssertFalse(gate.beganAsking())
+
+        gate.answered()
+        XCTAssertTrue(gate.allowsImplicitAutosave)
+        XCTAssertTrue(gate.allowsClose)
+    }
 }

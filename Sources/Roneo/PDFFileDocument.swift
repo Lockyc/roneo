@@ -29,7 +29,6 @@ import RoneoPDF
     /// calls (reopening an open file) only bring the window forward.
     private var didPresent = false
     private var passwordSheetIsUp = false
-    private var reloadSheetIsUp = false
     private var reload = ReloadGate<DocumentWindowController.ViewState>()
     private var reloadTimer: Timer?
     private var watcher: FileWatcher?
@@ -89,13 +88,11 @@ import RoneoPDF
         reload.didRead(FileStamp(of: url))
     }
 
-    /// While the file has changed on disk and the gate is settling or the "changed on disk" sheet
-    /// is up, a periodic autosave is skipped, so NSDocument's own changed-file alert never
-    /// competes with the sheet; Keep My Changes saves explicitly. The autosave a close or quit
-    /// needs is not implicitly cancellable and always runs, so skipping it can't lose edits.
+    /// A periodic autosave runs only when the gate allows it (`allowsImplicitAutosave`); Keep My
+    /// Changes saves explicitly.
     override func autosave(withImplicitCancellability autosavingIsImplicitlyCancellable: Bool,
                            completionHandler: @escaping (Error?) -> Void) {
-        if autosavingIsImplicitlyCancellable, reloadSheetIsUp || reload.isWaiting {
+        if autosavingIsImplicitlyCancellable, !reload.allowsImplicitAutosave {
             completionHandler(nil)
             return
         }
@@ -103,11 +100,11 @@ import RoneoPDF
                        completionHandler: completionHandler)
     }
 
-    /// Close and quit wait while the "changed on disk" sheet is up: its question is answered first,
-    /// so NSDocument's own changed-file alert never stacks on it.
+    /// Close and quit wait until the gate allows them (`allowsClose`), so NSDocument's own
+    /// changed-file alert never stacks on the question.
     override func canClose(withDelegate delegate: Any, shouldClose shouldCloseSelector: Selector?,
                            contextInfo: UnsafeMutableRawPointer?) {
-        guard reloadSheetIsUp else {
+        guard !reload.allowsClose else {
             super.canClose(withDelegate: delegate, shouldClose: shouldCloseSelector, contextInfo: contextInfo)
             return
         }
@@ -408,8 +405,7 @@ import RoneoPDF
     /// The file changed on disk under unsaved edits: keep them (writing over the file) or reload.
     /// Either answer settles this version of the file, so the gate doesn't ask about it again.
     private func askBeforeReload() {
-        guard !reloadSheetIsUp, let window = controller?.window else { return }
-        reloadSheetIsUp = true
+        guard let window = controller?.window, reload.beganAsking() else { return }
         let alert = NSAlert()
         alert.messageText = "“\(displayName ?? "This PDF")” changed on disk"
         alert.addButton(withTitle: "Keep My Changes")
@@ -417,7 +413,7 @@ import RoneoPDF
         alert.window.animationBehavior = .none
         alert.beginSheetModal(for: window) { [weak self] response in
             guard let self else { return }
-            self.reloadSheetIsUp = false
+            self.reload.answered()
             guard response == .alertFirstButtonReturn else {
                 self.revertToFile()
                 return
